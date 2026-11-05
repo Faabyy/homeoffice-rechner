@@ -7,6 +7,13 @@ Datenbankänderungen). Für alle Nutzer verständlich steht dasselbe in `webapp/
 Hinweis: Die Einträge vor dem 05.10.2026 sind aus den Dateidaten rekonstruiert, die vom 05.10.2026 aus dem
 Sitzungsverlauf.
 
+## 2026-11-05 – Homeoffice-Anteil auf Sollzeit gedeckelt
+
+- `Logic.forecast()` rechnet den Anteil von `min(Ist/Prognose, Soll)` statt von der ungedeckelten Summe; Soll = Arbeitstage ×
+  Tagessollzeit (Feiertage und freie Tage sind schon heraus). Zeit über dem Soll verdünnt den Homeoffice-Anteil nicht mehr.
+  `remaining` entsprechend; neues Feld `targetMinutes`. Grenzwert unverändert (30 % Homeoffice).
+- Test: `test_forecast_is_capped_at_target_time`.
+
 ## 2026-10-13 – Antworten auf Rückmeldungen, Benachrichtigung in den Neuigkeiten
 
 - Tabelle `feedback`: neue Spalten `reply`, `replied_at`, `done_at`, `notify` (`SCHEMA_VERSION` 4; die Spalten kommen beim

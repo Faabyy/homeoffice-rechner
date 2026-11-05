@@ -320,36 +320,47 @@ const Logic = (() => {
   /**
    * Logged time beats planning; planned, unlogged workdays count with the daily target;
    * unplanned, unlogged workdays count toward the total as office, so the forecast
-   * percentage is a lower bound.
+   * percentage is a lower bound. Like the office-presence rule, the percentage is taken
+   * of min(time worked, target time): the target is workdays x daily target (days off and
+   * holidays already reduce it), so overtime does not dilute the home office share.
    */
   function forecast(days, settings) {
     const actual = { [HOME_OFFICE]: 0, [OFFICE]: 0 };
     const planned = { [HOME_OFFICE]: 0, [OFFICE]: 0 };
     let openDays = 0;
+    let workdays = 0;
     for (const d of days) {
       for (const [loc, minutes] of Object.entries(d.actual)) actual[loc] += minutes;
+      if (d.kind === WORKDAY) workdays += 1;
       const logged = Object.keys(d.actual).length > 0;
       if (d.kind !== WORKDAY || logged) continue;
       if (d.planned) planned[d.planned] += settings.dailyMinutes;
       else openDays += 1;
     }
-    const percent = (part, total) => (total === 0 ? 0 : (100 * part) / total);
+    // home office share of a basis capped at the target; time above the target counts for nothing
+    const capped = (homeOffice, total, target) => {
+      const basis = Math.min(total, target);
+      return { basis, percent: basis === 0 ? 0 : (100 * Math.max(0, basis - (total - homeOffice))) / basis };
+    };
+    const target = workdays * settings.dailyMinutes;
     const actualTotal = actual[HOME_OFFICE] + actual[OFFICE];
     const expectedHomeOffice = actual[HOME_OFFICE] + planned[HOME_OFFICE];
     const expectedTotal = actualTotal + planned[HOME_OFFICE] + planned[OFFICE] + openDays * settings.dailyMinutes;
+    const expected = capped(expectedHomeOffice, expectedTotal, target);
     return {
-      workdays: days.filter((d) => d.kind === WORKDAY).length,
+      workdays,
       holidays: days.filter((d) => d.kind === HOLIDAY).length,
       daysOff: days.filter((d) => d.kind === DAY_OFF).length,
       actual,
       planned,
       openDays,
-      actualPercent: percent(actual[HOME_OFFICE], actualTotal),
-      forecastPercent: percent(expectedHomeOffice, expectedTotal),
+      targetMinutes: target,
+      actualPercent: capped(actual[HOME_OFFICE], actualTotal, target).percent,
+      forecastPercent: expected.percent,
       limitPercent: settings.limitPercent,
       dailyMinutes: settings.dailyMinutes,
       // home office minutes still allowed this month; negative = limit exceeded
-      remaining: Math.trunc((expectedTotal * settings.limitPercent) / 100 - expectedHomeOffice),
+      remaining: Math.trunc(expectedTotal - expected.basis + (expected.basis * settings.limitPercent) / 100 - expectedHomeOffice),
     };
   }
 

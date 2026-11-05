@@ -183,6 +183,22 @@ class LogicTest(unittest.TestCase):
         self.assertAlmostEqual(f["forecastPercent"], 100 * 14 / 174)
         self.assertEqual(f["remaining"], int(174 * 60 * 0.3 - 14 * 60))
 
+    def test_forecast_is_capped_at_target_time(self):
+        # October 2026: 22 workdays = 176 h target; 11 logged days of 10 h (60 h HO, 50 h office)
+        data = ("{settings: {...Logic.DEFAULT_SETTINGS}, plan: {}, entries: ["
+                + ",".join("{day: '2026-10-%02d', start: '08:00', end: '%s', break: 0, location: '%s'}"
+                           % (d, end, loc) for d, end, loc in
+                           [(1, '18:00', 'homeoffice'), (2, '18:00', 'homeoffice'), (5, '18:00', 'homeoffice'),
+                            (6, '18:00', 'homeoffice'), (7, '18:00', 'homeoffice'), (8, '18:00', 'homeoffice'),
+                            (9, '18:00', 'buero'), (12, '18:00', 'buero'), (13, '18:00', 'buero'),
+                            (14, '18:00', 'buero'), (15, '18:00', 'buero')]) + "]}")
+        f = self.js(f"(() => {{ const d = {data}; return Logic.forecast(Logic.monthDays(2026, 10, d), d.settings); }})()")
+        # logged 110 h (60 h HO, 50 h office) + 11 open days x 8 h = 198 h > 176 h target:
+        # basis 176 h, office 50 h + 88 h = 138 h -> HO share (176 - 138) / 176, not 60 / 198
+        self.assertEqual(f["targetMinutes"], 176 * 60)
+        self.assertAlmostEqual(f["forecastPercent"], 100 * 38 / 176)
+        self.assertEqual(f["remaining"], int(198 * 60 - 176 * 60 + 176 * 60 * 0.3 - 60 * 60))
+
     def test_prefill(self):
         data = ("{settings: {...Logic.DEFAULT_SETTINGS}, plan: {'2026-10-05': 'buero'}, entries: "
                 "[{day: '2026-10-06', start: '08:00', end: '16:00', break: 30, location: 'buero'}]}")

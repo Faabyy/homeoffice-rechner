@@ -9,6 +9,15 @@
 
 const CHANGELOG = [
   {
+    id: "2026-11-05-sollzeit-deckel",
+    date: "2026-11-05",
+    title: "Homeoffice-Anteil nach Sollzeit gedeckelt",
+    items: [
+      "Der Homeoffice-Anteil wird jetzt von der Ist-Zeit berechnet, höchstens aber von der Sollzeit des Monats. "
+        + "Mehrarbeit lässt den Anteil damit nicht mehr kleiner aussehen. Das Limit bleibt bei maximal 30 %.",
+    ],
+  },
+  {
     id: "2026-10-13-antworten",
     date: "2026-10-13",
     title: "Antworten auf deine Rückmeldungen",
