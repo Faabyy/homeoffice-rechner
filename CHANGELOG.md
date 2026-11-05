@@ -7,6 +7,16 @@ Datenbankänderungen). Für alle Nutzer verständlich steht dasselbe in `webapp/
 Hinweis: Die Einträge vor dem 05.10.2026 sind aus den Dateidaten rekonstruiert, die vom 05.10.2026 aus dem
 Sitzungsverlauf.
 
+## 2026-11-05 – Büropräsenz-Kennzahlen, „Noch X h möglich“ nach Report
+
+- Seitenleiste: neuer Block „Büropräsenz“ (Sollzeit, Ist-Zeit, davon Büro/Homeoffice, Berechnungsgrundlage, Soll-Büro,
+  Delta, Büro-Quote – grün ab Ziel, Vorschau Monatsende) wie im Büropräsenz-Report; nur erfasste Zeit zählt, Quote und Soll-Büro
+  folgen dem Limit (30 % Homeoffice = 70 % Büro).
+- `Logic.forecast(days, settings, now)` liefert dafür `report`; `remaining` ist jetzt die Umkehrung der Vorschau Monatsende:
+  noch zu arbeitende Sollzeit (Arbeitstage ab `now` ohne Einträge) minus noch nötige Büro-Zeit. Planung fließt nicht mehr
+  in `remaining` ein (sie bleibt in Prozentbalken und „Geplant“).
+- Test: `test_office_presence_report` (Zahlen aus dem Report vom Oktober 2026).
+
 ## 2026-11-05 – Homeoffice-Anteil auf Sollzeit gedeckelt
 
 - `Logic.forecast()` rechnet den Anteil von `min(Ist/Prognose, Soll)` statt von der ungedeckelten Summe; Soll = Arbeitstage ×

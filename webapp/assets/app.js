@@ -717,6 +717,9 @@ function renderSummary() {
 
   const row = (term, value) => [el("dt", {}, term), el("dd", {}, value)];
   const split = (m) => `${fmtMinutes(m.homeoffice)} HO · ${fmtMinutes(m.buero)} Büro`;
+  const r = f.report;
+  const quotaReached = r.officePercent !== null && r.officePercent >= 100 - f.limitPercent;
+  const delta = r.deltaMinutes < 0 ? Math.ceil(r.deltaMinutes) : Math.floor(r.deltaMinutes);
   const flex = Logic.flexSummary(state.data, state.year, state.month);
   const sign = (minutes) => (minutes < 0 ? "neg" : minutes > 0 ? "pos" : "");
   $("summary").replaceChildren(
@@ -730,6 +733,21 @@ function renderSummary() {
       ...row("Erfasst", split(f.actual)),
       ...row("Geplant", split(f.planned)),
       ...row("Arbeitstage", `${f.workdays}, davon ${f.openDays} ungeplant`),
+    ),
+    el("div", { class: "flex" },
+      el("h3", {}, "Büropräsenz"),
+      el("dl", { class: "report" },
+        ...row("Sollzeit", `${fmtMinutes(r.targetMinutes)} h`),
+        ...row("Ist-Zeit", `${fmtMinutes(r.actualMinutes)} h`),
+        ...row("Davon Büro", `${fmtMinutes(r.officeMinutes)} h`),
+        ...row("Davon Homeoffice", `${fmtMinutes(r.homeOfficeMinutes)} h`),
+        ...row("Berechnungsgrundlage", `${fmtMinutes(r.basisMinutes)} h`),
+        ...row(`Soll-Büro (${fmtPercent(100 - f.limitPercent)})`, `${fmtMinutes(Math.round(r.targetOfficeMinutes))} h`),
+        ...row("Delta", el("span", { class: delta < 0 ? "neg" : "pos" }, `${Logic.formatSigned(delta)} h`)),
+        ...row("Büro-Quote", el("span", { class: quotaReached ? "pos" : r.officePercent === null ? "" : "neg" },
+          r.officePercent === null ? "–" : fmtPercent(r.officePercent))),
+        ...row("Vorschau Monatsende", `noch ${fmtMinutes(r.officeNeededMinutes)} h Büro`),
+      ),
     ),
     el("div", { class: "flex" },
       el("h3", {}, "Gleitzeitkonto"),

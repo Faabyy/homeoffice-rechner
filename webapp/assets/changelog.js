@@ -9,6 +9,17 @@
 
 const CHANGELOG = [
   {
+    id: "2026-11-05-buropraesenz",
+    date: "2026-11-05",
+    title: "Büropräsenz wie im Report",
+    items: [
+      "In der Seitenleiste steht jetzt der Block „Büropräsenz“: Sollzeit, Ist-Zeit, Büro-Zeit, Soll-Büro, Delta, "
+        + "Büro-Quote und die Vorschau zum Monatsende, gerechnet wie im Büropräsenz-Report.",
+      "„Noch X h möglich“ ist dasselbe wie die Vorschau, nur umgekehrt: so viel Homeoffice passt noch in den Monat, "
+        + "ohne die Quote zu verfehlen.",
+    ],
+  },
+  {
     id: "2026-11-05-sollzeit-deckel",
     date: "2026-11-05",
     title: "Homeoffice-Anteil nach Sollzeit gedeckelt",

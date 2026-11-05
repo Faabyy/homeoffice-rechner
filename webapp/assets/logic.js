@@ -324,15 +324,17 @@ const Logic = (() => {
    * of min(time worked, target time): the target is workdays x daily target (days off and
    * holidays already reduce it), so overtime does not dilute the home office share.
    */
-  function forecast(days, settings) {
+  function forecast(days, settings, now = today()) {
     const actual = { [HOME_OFFICE]: 0, [OFFICE]: 0 };
     const planned = { [HOME_OFFICE]: 0, [OFFICE]: 0 };
     let openDays = 0;
     let workdays = 0;
+    let toGo = 0; // target of the workdays still ahead (today included) without entries
     for (const d of days) {
       for (const [loc, minutes] of Object.entries(d.actual)) actual[loc] += minutes;
       if (d.kind === WORKDAY) workdays += 1;
       const logged = Object.keys(d.actual).length > 0;
+      if (d.kind === WORKDAY && !logged && d.date >= now) toGo += settings.dailyMinutes;
       if (d.kind !== WORKDAY || logged) continue;
       if (d.planned) planned[d.planned] += settings.dailyMinutes;
       else openDays += 1;
@@ -347,6 +349,25 @@ const Logic = (() => {
     const expectedHomeOffice = actual[HOME_OFFICE] + planned[HOME_OFFICE];
     const expectedTotal = actualTotal + planned[HOME_OFFICE] + planned[OFFICE] + openDays * settings.dailyMinutes;
     const expected = capped(expectedHomeOffice, expectedTotal, target);
+    // Office presence report: only logged time counts. The remaining home office time is the
+    // report's month-end preview turned around: the time still to work (target of the days
+    // ahead) minus the office time still needed to reach the quota at the end of the month.
+    const officeQuota = (100 - settings.limitPercent) / 100;
+    const basis = Math.min(actualTotal, target);
+    const basisEnd = Math.min(actualTotal + toGo, target);
+    const officeNeeded = Math.max(0, Math.ceil(basisEnd * officeQuota - actual[OFFICE]));
+    const report = {
+      targetMinutes: target,
+      actualMinutes: actualTotal,
+      basisMinutes: basis,
+      officeMinutes: actual[OFFICE],
+      homeOfficeMinutes: actual[HOME_OFFICE],
+      targetOfficeMinutes: basis * officeQuota,
+      deltaMinutes: actual[OFFICE] - basis * officeQuota,
+      officePercent: basis === 0 ? null : (100 * actual[OFFICE]) / basis,
+      toGoMinutes: toGo,
+      officeNeededMinutes: officeNeeded,
+    };
     return {
       workdays,
       holidays: days.filter((d) => d.kind === HOLIDAY).length,
@@ -355,12 +376,14 @@ const Logic = (() => {
       planned,
       openDays,
       targetMinutes: target,
+      report,
       actualPercent: capped(actual[HOME_OFFICE], actualTotal, target).percent,
       forecastPercent: expected.percent,
       limitPercent: settings.limitPercent,
       dailyMinutes: settings.dailyMinutes,
-      // home office minutes still allowed this month; negative = limit exceeded
-      remaining: Math.trunc(expectedTotal - expected.basis + (expected.basis * settings.limitPercent) / 100 - expectedHomeOffice),
+      // home office minutes still possible this month; negative = even all remaining time in
+      // the office does not reach the quota
+      remaining: toGo - officeNeeded,
     };
   }
 

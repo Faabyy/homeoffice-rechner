@@ -174,14 +174,15 @@ class LogicTest(unittest.TestCase):
             const data = {settings: {...Logic.DEFAULT_SETTINGS},
               entries: [{day: '2026-10-01', start: '08:00', end: '14:00', break: 0, location: 'homeoffice'}],
               plan: {'2026-10-05': 'homeoffice', '2026-10-06': 'buero', '2026-10-01': 'buero'}};
-            return Logic.forecast(Logic.monthDays(2026, 10, data), data.settings);
+            return Logic.forecast(Logic.monthDays(2026, 10, data), data.settings, '2026-10-01');
         })()""")
         self.assertEqual(f["workdays"], 22)
         self.assertEqual(f["actual"]["homeoffice"], 360)
         self.assertEqual(f["planned"], {"homeoffice": 480, "buero": 480})
         self.assertEqual(f["openDays"], 19)
         self.assertAlmostEqual(f["forecastPercent"], 100 * 14 / 174)
-        self.assertEqual(f["remaining"], int(174 * 60 * 0.3 - 14 * 60))
+        # 21 workdays still ahead (480 min each); the quota is taken of the 174 h expected for the month
+        self.assertEqual(f["remaining"], int(174 * 60 * 0.3 - 6 * 60))
 
     def test_forecast_is_capped_at_target_time(self):
         # October 2026: 22 workdays = 176 h target; 11 logged days of 10 h (60 h HO, 50 h office)
@@ -192,13 +193,34 @@ class LogicTest(unittest.TestCase):
                             (6, '18:00', 'homeoffice'), (7, '18:00', 'homeoffice'), (8, '18:00', 'homeoffice'),
                             (9, '18:00', 'buero'), (12, '18:00', 'buero'), (13, '18:00', 'buero'),
                             (14, '18:00', 'buero'), (15, '18:00', 'buero')]) + "]}")
-        f = self.js(f"(() => {{ const d = {data}; return Logic.forecast(Logic.monthDays(2026, 10, d), d.settings); }})()")
+        f = self.js(f"(() => {{ const d = {data}; return Logic.forecast(Logic.monthDays(2026, 10, d), d.settings, '2026-10-16'); }})()")
         # logged 110 h (60 h HO, 50 h office) + 11 open days x 8 h = 198 h > 176 h target:
         # basis 176 h, office 50 h + 88 h = 138 h -> HO share (176 - 138) / 176, not 60 / 198
         self.assertEqual(f["targetMinutes"], 176 * 60)
         self.assertAlmostEqual(f["forecastPercent"], 100 * 38 / 176)
-        self.assertEqual(f["remaining"], int(198 * 60 - 176 * 60 + 176 * 60 * 0.3 - 60 * 60))
+        # still ahead: 11 days = 88 h; the 176 h basis needs 123.2 h office (70 %), 50 h are in: 73.2 h more
+        self.assertEqual(f["report"]["toGoMinutes"], 88 * 60)
+        self.assertEqual(f["report"]["officeNeededMinutes"], 4392)
+        self.assertEqual(f["remaining"], 88 * 60 - 4392)
 
+    def test_office_presence_report(self):
+        # October 2026 (example): 22 workdays - 3 vacation days = 152 h target; 14 days logged, 9 x 9 h office and
+        # 5 x 8.5 h home office = 123.5 h; a 60 % office quota (limit 40 % home office); the month is over
+        days = [1, 2, 5, 6, 7, 8, 9, 15, 16, 19, 20, 21, 22, 23]
+        entries = ",".join("{day: '2026-10-%02d', start: '08:00', end: '%s', break: 0, location: '%s'}"
+                           % (d, "17:00" if i < 9 else "16:30", "buero" if i < 9 else "homeoffice")
+                           for i, d in enumerate(days))
+        plan = ",".join("'2026-10-%02d': 'urlaub'" % d for d in (12, 13, 14))
+        r = self.js(f"""(() => {{ const d = {{settings: {{...Logic.DEFAULT_SETTINGS, limitPercent: 40}},
+            entries: [{entries}], plan: {{{plan}}}}};
+            return Logic.forecast(Logic.monthDays(2026, 10, d), d.settings, '2026-11-01').report; }})()""")
+        self.assertEqual((r["targetMinutes"], r["actualMinutes"]), (152 * 60, 7410))      # 152 h, 123.5 h
+        self.assertEqual((r["officeMinutes"], r["homeOfficeMinutes"]), (4860, 2550))       # 81 h, 42.5 h
+        self.assertEqual(r["basisMinutes"], 7410)                                          # Ist < Soll
+        self.assertAlmostEqual(r["targetOfficeMinutes"], 7410 * 0.6)                       # 74.1 h
+        self.assertAlmostEqual(r["deltaMinutes"], 4860 - 7410 * 0.6)                       # 6.9 h
+        self.assertAlmostEqual(r["officePercent"], 100 * 4860 / 7410)
+        self.assertEqual(r["officeNeededMinutes"], 0)                                      # Vorschau 0
     def test_prefill(self):
         data = ("{settings: {...Logic.DEFAULT_SETTINGS}, plan: {'2026-10-05': 'buero'}, entries: "
                 "[{day: '2026-10-06', start: '08:00', end: '16:00', break: 30, location: 'buero'}]}")

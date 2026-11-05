@@ -8,6 +8,7 @@ Prüfung gegen eine monatliche Homeoffice-Grenze (Standard: höchstens 30 % der 
 - Wochentage lassen sich als Arbeitstag, Homeoffice, Büro, Berufsschule/Studium oder frei vorbelegen
 - Feiertage je Bundesland, Schulferien zur Anzeige
 - Prognose für den Monat: wie viel Homeoffice noch möglich ist
+- Büropräsenz-Kennzahlen wie im Report (Soll, Ist, Quote, Delta, Vorschau Monatsende)
 - Gleitzeitkonto mit manuellen Korrekturen
 - Mehrere Benutzer, Anmeldung mit Benutzername und Passwort (keine E-Mail nötig), Konten nur per Einladungslink
 - Kontoverwaltung für Admins (Rollen, Sperren, Passwort-Links, Protokoll) und Lese-Konten, die
