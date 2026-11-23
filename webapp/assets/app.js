@@ -62,7 +62,7 @@ function el(tag, props = {}, ...children) {
   for (const [key, value] of Object.entries(props)) {
     if (value === undefined) continue;
     if (key === "class") node.className = value;
-    else if (key.startsWith("on")) node.addEventListener(key.slice(2), value);
+    else if (/^on[a-z]+$/.test(key)) node.addEventListener(key.slice(2), value); // onclick, oninput, … (not "onlyDate")
     else if (key in node) node[key] = value;
     else node.setAttribute(key, value);
   }
@@ -72,19 +72,28 @@ function el(tag, props = {}, ...children) {
 
 // ---- server ---------------------------------------------------------------------
 
-async function api(action, body) {
+const API_TIMEOUT_MS = 30000;
+
+/** GET without body, POST with one; `query` holds further URL parameters (encoded here, e.g. { id: 5 }). */
+async function api(action, body, query = {}) {
   const options = body === undefined ? {} : {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   };
+  // A hanging request must not block the queued plan changes (and so everything after them) for good.
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
   let response;
+  let data;
   try {
-    response = await fetch(`api.php?action=${action}`, options);
+    response = await fetch(`api.php?${new URLSearchParams({ action, ...query })}`, { ...options, signal: controller.signal });
+    data = await response.json().catch(() => ({}));
   } catch {
     throw new Error("Keine Verbindung zum Server. Bitte später erneut versuchen.");
+  } finally {
+    clearTimeout(timer);
   }
-  const data = await response.json().catch(() => ({}));
   if (response.status === 401) {
     location.href = "login.php";
     throw new Error(data.error || "Bitte melde dich an.");
@@ -125,6 +134,8 @@ function setStatus(id, message, isError = false) {
 
 const SCHOOL_API = "https://openholidaysapi.org/SchoolHolidays";
 const SCHOOL_CACHE_DAYS = 7;
+const SCHOOL_RETRY_MS = 5 * 60 * 1000; // after a failed request, try again no sooner than this
+const schoolFailedAt = {}; // "<state>-<year>" -> time of the failure
 
 function schoolPeriods() {
   const periods = state.school[`${state.data.settings.state}-${state.year}`];
@@ -136,7 +147,9 @@ async function ensureSchoolHolidays() {
   const region = state.data.settings.state;
   const year = state.year;
   const key = `${region}-${year}`;
-  if (!region || key in state.school) return;
+  if (!region) return;
+  const retry = state.school[key] === "failed" && Date.now() - schoolFailedAt[key] > SCHOOL_RETRY_MS;
+  if (key in state.school && !retry) return;
   const storageKey = `schulferien-${key}`;
   try {
     const cached = JSON.parse(localStorage.getItem(storageKey) || "null");
@@ -158,6 +171,7 @@ async function ensureSchoolHolidays() {
     } catch { /* storage full or blocked */ }
   } catch {
     state.school[key] = "failed"; // display only: the calendar simply shows no school holidays
+    schoolFailedAt[key] = Date.now();
     return;
   }
   if (state.data.settings.state === region && state.year === year) draw();
@@ -333,7 +347,10 @@ function setPlan(date, status) {
 function cyclePlan(date) {
   // Decide the next state when the queued click runs, so it builds on the previous one.
   enqueuePlanChange(() => {
-    const day = state.days.find((d) => d.date === date);
+    // the month may have been changed while this click waited in the queue
+    const [year, month] = date.split("-").map(Number);
+    const days = year === state.year && month === state.month ? state.days : Logic.monthDays(year, month, state.data, []);
+    const day = days.find((d) => d.date === date);
     if (!day || !isPlannable(day)) return undefined;
     return savePlan(date, nextPlanStatus(day));
   });
@@ -393,7 +410,9 @@ function setupLongPress() {
       timer = null;
       openedAt = Date.now();
       if (navigator.vibrate) navigator.vibrate(10);
-      day.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: start.x, clientY: start.y }));
+      // the calendar may have been redrawn during the press: aim at the element that is there now
+      const target = calendar.querySelector(`[data-date="${day.dataset.date}"]`) || day;
+      target.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: start.x, clientY: start.y }));
     }, LONG_PRESS_MS);
   }, { passive: true });
   calendar.addEventListener("touchmove", (event) => {
@@ -440,7 +459,8 @@ function setupMenu() {
 const getLocation = () => document.querySelector('input[name="location"]:checked').value;
 
 function setLocation(location) {
-  document.querySelector(`input[name="location"][value="${location}"]`).checked = true;
+  const radio = [...document.querySelectorAll('input[name="location"]')].find((r) => r.value === location);
+  if (radio) radio.checked = true; // an unknown location (old or imported data) leaves the choice as it is
 }
 
 const parseFormDate = () => Logic.parseDate($("f-date").value, state.year, state.month);
@@ -542,6 +562,10 @@ function stepBreak(delta) {
 async function submitEntry(event) {
   event.preventDefault();
   showError("");
+  // lock the button while the request runs: a double click must not save the entry twice
+  const button = event.currentTarget?.querySelector?.('button[type="submit"]');
+  if (button?.disabled) return;
+  if (button) button.disabled = true;
   let entry;
   try {
     entry = formEntry();
@@ -553,6 +577,8 @@ async function submitEntry(event) {
   } catch (error) {
     showError(error.message);
     return;
+  } finally {
+    if (button) button.disabled = false;
   }
   const others = state.data.entries.filter((e) => e.id !== entry.id);
   state.data.entries = [...others, entry].sort((a, b) => (a.day + a.start).localeCompare(b.day + b.start));
@@ -890,6 +916,9 @@ async function importData(event) {
     return;
   }
   setStatus("data-status", `${plural(state.data.entries.length, "Eintrag", "Einträge")} importiert ✓`);
+  exitEditMode(); // the entry being edited may no longer exist
+  state.highlightDay = null;
+  state.highlightEntry = null;
   fillSettingsForm();
   renderFlexList();
   render();
@@ -1137,6 +1166,9 @@ function availableTabs() {
   return TABS.filter((t) => t !== "benutzer" || state.user?.isAdmin);
 }
 
+/** A tab button. Select it through `.tabs`: switchTab also sets data-tab on <body>. */
+const tabButton = (name) => document.querySelector(`.tabs [data-tab="${name}"]`);
+
 function switchTab(name) {
   const available = availableTabs();
   if (!available.includes(name)) name = available[0];
@@ -1158,8 +1190,9 @@ async function init() {
   $("prev-month").addEventListener("click", () => changeMonth(-1));
   $("next-month").addEventListener("click", () => changeMonth(1));
   $("go-today").addEventListener("click", () => {
-    state.year = now.getFullYear();
-    state.month = now.getMonth() + 1;
+    const today = Logic.today(); // not the `now` of page load: the app may have been open since yesterday
+    state.year = Number(today.slice(0, 4));
+    state.month = Number(today.slice(5, 7));
     render();
   });
   $("logout").addEventListener("click", async () => {
@@ -1198,7 +1231,7 @@ async function init() {
     return;
   }
   $("user-name").textContent = state.user.username;
-  document.querySelector('[data-tab="benutzer"]').hidden = !state.user.isAdmin;
+  tabButton("benutzer").hidden = !state.user.isAdmin;
   fillSettingsForm();
   renderFlexList();
   $("x-date").value = Logic.germanDate(Logic.today());
@@ -1216,13 +1249,13 @@ async function initReadOnly() {
   state.readOnly = true;
   document.body.classList.add("read-only");
   $("user-name").textContent = state.user.username;
-  document.querySelector('[data-tab="zeiterfassung"]').textContent = "Einträge";
-  document.querySelector('[data-tab="einstellungen"]').textContent = "Konto";
-  document.querySelector('[data-tab="benutzer"]').hidden = true;
+  tabButton("zeiterfassung").textContent = "Einträge";
+  tabButton("einstellungen").textContent = "Konto";
+  tabButton("benutzer").hidden = true;
   const { accounts } = await api("shared");
   if (!accounts.length) {
     $("viewer-empty").hidden = false;
-    for (const tab of ["planung", "zeiterfassung"]) document.querySelector(`[data-tab="${tab}"]`).hidden = true;
+    for (const tab of ["planung", "zeiterfassung"]) tabButton(tab).hidden = true;
     $("summary").hidden = true;
     document.querySelector(".month-nav").hidden = true;
     switchTab("einstellungen");
@@ -1239,11 +1272,18 @@ async function initReadOnly() {
   switchTab(location.hash.slice(1));
 }
 
+let showAccountRequest = 0;
+
 async function showAccount(id) {
-  state.data = await api(`shared-data&owner=${id}`);
+  const request = ++showAccountRequest;
+  const data = await api("shared-data", undefined, { owner: id });
+  if (request !== showAccountRequest) return; // the user has picked another account meanwhile: don't show this one
+  state.data = data;
   try { localStorage.setItem(OWNER_KEY, String(id)); } catch { /* no storage */ }
   showAppError("");
   render();
 }
 
-init();
+// Without any error handling a failure in the setup code after the requests (unexpected data)
+// would leave a half drawn page and no message.
+init().catch((error) => showAppError(error.message));

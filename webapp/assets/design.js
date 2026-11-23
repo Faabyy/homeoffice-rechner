@@ -113,9 +113,12 @@ const Design = (() => {
     updateThemeColor();
   }
 
+  let pending = null; // the design chosen last: an earlier, slower stylesheet must not overwrite it
+
   function choose(name) {
     if (!Object.prototype.hasOwnProperty.call(DESIGNS, name)) return;
     remember(KEY, name);
+    pending = name;
     // Browsers don't load a disabled stylesheet. Keep the current one until the chosen one
     // has loaded, otherwise the page is briefly shown without any styles.
     const next = document.getElementById(`css-${name}`);
@@ -125,7 +128,7 @@ const Design = (() => {
     }
     let done = false;
     const finish = () => {
-      if (!done) apply(name);
+      if (!done && pending === name) apply(name);
       done = true;
     };
     next.addEventListener("load", finish, { once: true });

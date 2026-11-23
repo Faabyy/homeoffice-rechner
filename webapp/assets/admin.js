@@ -20,13 +20,26 @@ const admin = {
 const accountById = (id) => admin.overview.users.find((u) => u.id === id) || null;
 const germanDateTime = (text) => `${Logic.germanDate(text.slice(0, 10))} ${text.slice(11)}`;
 
+let loadAdminRequest = 0;
+
+/** What the detail dialog shows of an overview: the account and its log entries. */
+const accountView = (overview, id) => JSON.stringify([
+  overview.users.find((u) => u.id === id) || null,
+  overview.log.filter((entry) => entry.targetId === id),
+]);
+
 async function loadAdmin() {
+  const request = ++loadAdminRequest;
+  let overview;
   try {
-    admin.overview = await api("admin-overview");
+    overview = await api("admin-overview");
   } catch (error) {
     $("invite-error").textContent = error.message;
     return false;
   }
+  if (request !== loadAdminRequest) return false; // a newer reload is under way: its answer is the current one
+  const detailBefore = admin.overview ? accountView(admin.overview, admin.detailId) : null;
+  admin.overview = overview;
   const self = accountById(state.user.id);
   if (self && self.username !== state.user.username) { // the admin changed the own username
     state.user.username = self.username;
@@ -42,8 +55,9 @@ async function loadAdmin() {
   renderLog();
   renderBackup();
   if ($("account-dialog").open) {
-    if (accountById(admin.detailId)) renderAccount();
-    else $("account-dialog").close();
+    // redraw only if the account changed, so a half typed username survives unrelated reloads
+    if (!accountById(admin.detailId)) $("account-dialog").close();
+    else if (accountView(admin.overview, admin.detailId) !== detailBefore) renderAccount();
   }
   return true;
 }
@@ -65,22 +79,31 @@ function feedbackShown() {
 
 function feedbackText(f) {
   const where = f.page ? ` · Tab ${f.page}` : "";
-  return `${FEEDBACK_KINDS[f.kind]} von ${f.username}, ${germanDateTime(f.at)}${where}\n${f.message}${f.reply ? `\nAntwort: ${f.reply}` : ""}`;
+  return `${FEEDBACK_KINDS[f.kind] ?? f.kind} von ${f.username}, ${germanDateTime(f.at)}${where}\n${f.message}${f.reply ? `\nAntwort: ${f.reply}` : ""}`;
 }
+
+// Reply texts typed but not sent yet (feedback id -> text): the list is redrawn after every
+// action, also one on another card, and must not throw away what is being written.
+const feedbackDrafts = {};
 
 function renderFeedback() {
   const list = feedbackShown();
   const open = admin.overview.feedback.filter((f) => f.status !== "done").length;
   const button = (label, onclick) => el("button", { type: "button", onclick }, label);
   $("feedback-list").replaceChildren(...list.map((f) => {
-    const reply = el("textarea", { rows: 2, maxLength: 2000, class: "w-text", value: f.reply || "", "aria-label": `Antwort an ${f.username}`,
-      placeholder: `Antwort an ${f.username} (optional) – erscheint bei der Person in den Neuigkeiten` });
+    const reply = el("textarea", { rows: 2, maxLength: 2000, class: "w-text", value: feedbackDrafts[f.id] ?? (f.reply || ""),
+      "aria-label": `Antwort an ${f.username}`,
+      placeholder: `Antwort an ${f.username} (optional) – erscheint bei der Person in den Neuigkeiten`,
+      oninput: () => { feedbackDrafts[f.id] = reply.value; } });
     // only a changed text is sent along with a status change
     const typed = () => (reply.value.trim() !== (f.reply || "") ? reply.value : undefined);
-    const act = (status, payload = {}) => feedbackAction("admin-feedback-status", { id: f.id, status, ...payload });
+    const act = (status, payload = {}) => {
+      if (payload.reply !== undefined) delete feedbackDrafts[f.id]; // sent now
+      return feedbackAction("admin-feedback-status", { id: f.id, status, ...payload });
+    };
     return el("article", { class: `feedback is-${f.status}` },
       el("div", { class: "feedback-head" },
-        el("strong", {}, FEEDBACK_KINDS[f.kind]), el("span", {}, f.username), el("span", {}, germanDateTime(f.at)),
+        el("strong", {}, FEEDBACK_KINDS[f.kind] ?? f.kind), el("span", {}, f.username), el("span", {}, germanDateTime(f.at)),
         f.status === "new" ? el("span", { class: "badge new-badge" }, "Neu") : f.status === "done" ? el("span", {}, "Erledigt") : null,
         f.repliedAt ? el("span", {}, `Antwort gesendet ${germanDateTime(f.repliedAt)}`) : null),
       el("p", { class: "feedback-text" }, f.message),
@@ -131,7 +154,7 @@ function renderUsers() {
     && (!filter || (filter === "locked" ? u.lockedAt !== null : u.role === filter)));
   $("users-body").replaceChildren(...users.map((u) => el("tr", { class: "clickable", onclick: () => openAccount(u.id) },
     el("td", {}, u.username, u.id === state.user.id ? el("span", { class: "muted" }, " (du)") : null),
-    el("td", {}, ROLE_LABELS[u.role]),
+    el("td", {}, ROLE_LABELS[u.role] ?? u.role),
     el("td", {}, u.lockedAt ? el("span", { class: "badge locked" }, "Gesperrt") : "Aktiv"),
     el("td", {}, accessSummary(u)),
     el("td", {}, Logic.germanDate(u.createdAt)),
@@ -273,7 +296,7 @@ function renderAccount() {
 
     u.isViewer ? null : detailSection("Daten",
       el("div", { class: "form-actions" }, button("Daten exportieren", () => accountAction(async () => {
-        const data = await api(`admin-export&id=${u.id}`);
+        const data = await api("admin-export", undefined, { id: u.id });
         downloadExport(data, `homeoffice-rechner-${data.username}-${Logic.today()}.json`);
       }, "Export heruntergeladen ✓")))),
 

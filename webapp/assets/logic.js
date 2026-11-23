@@ -86,7 +86,8 @@ const Logic = (() => {
     const m = pieces.length > 1 ? Number(pieces[1]) : refMonth;
     let y = pieces.length > 2 ? Number(pieces[2]) : refYear;
     if (y < 100) y += 2000;
-    if (!isValidDate(y, m, d)) throw new InputError(`„${trimmed}“ ist kein gültiges Datum.`);
+    // four-digit years only: iso() does not pad the year, so "5.10.100" would give an invalid ISO date
+    if (y < 1900 || y > 2999 || !isValidDate(y, m, d)) throw new InputError(`„${trimmed}“ ist kein gültiges Datum.`);
     return iso(y, m, d);
   }
 
@@ -111,7 +112,7 @@ const Logic = (() => {
   function parseDuration(text) {
     const trimmed = text.trim();
     let match = /^(\d+):(\d{1,2})$/.exec(trimmed);
-    if (match) return Number(match[1]) * 60 + Number(match[2]);
+    if (match && Number(match[2]) < 60) return Number(match[1]) * 60 + Number(match[2]);
     match = /^\d+(?:[.,]\d+)?$/.exec(trimmed);
     if (match) return Math.round(Number(trimmed.replace(",", ".")) * 60);
     throw new InputError("Sollstunden bitte als H:MM oder Zahl eingeben, z. B. 7:48.");
@@ -224,6 +225,7 @@ const Logic = (() => {
     add(["BW", "BY", "HE", "NW", "RP", "SL"], addDays(easter, 60), "Fronleichnam");
     add(["SL"], iso(year, 8, 15), "Mariä Himmelfahrt");
     add(["TH"], iso(year, 9, 20), "Weltkindertag", 2019);
+    if (year === 2017) result[iso(year, 10, 31)] = "Reformationstag"; // 500th anniversary: a holiday in every state
     add(["BB", "MV", "SN", "ST", "TH"], iso(year, 10, 31), "Reformationstag");
     add(["HB", "HH", "NI", "SH"], iso(year, 10, 31), "Reformationstag", 2018);
     add(["BW", "BY", "NW", "RP", "SL"], iso(year, 11, 1), "Allerheiligen");

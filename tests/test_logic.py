@@ -36,13 +36,17 @@ class LogicTest(unittest.TestCase):
         self.assertIn("2026-10-31", self.js("Logic.holidays(2026, 'NI')"))
         self.assertEqual(self.js("Logic.holidays(2026, 'SN')['2026-11-18']"), "Buß- und Bettag")
         self.assertEqual(self.js("Logic.holidays(2026, null)"), {})
+        # 2017: 500 years of the Reformation, a one-time holiday in every state
+        self.assertEqual(self.js("Logic.holidays(2017, 'BY')['2017-10-31']"), "Reformationstag")
+        self.assertNotIn("2016-10-31", self.js("Logic.holidays(2016, 'BY')"))
 
     def test_parse_date(self):
         cases = {"05.11.2026": "2026-11-05", "5.11.26": "2026-11-05", "5.11.": "2026-11-05",
                  "5.11": "2026-11-05", "5": "2026-10-05", " 5. ": "2026-10-05"}
         for text, expected in cases.items():
             self.assertEqual(self.js(f"Logic.parseDate({json.dumps(text)}, 2026, 10)"), expected, text)
-        for text in ("", "31.11.2026", "a.b", "1.2.3.4", "1-2-2026"):
+        # years without four digits would give ISO strings that sort wrongly ("100-10-05")
+        for text in ("", "31.11.2026", "a.b", "1.2.3.4", "1-2-2026", "5.10.100", "5.10.12345", "5.10.1899"):
             self.assertIsNotNone(self.error(f"Logic.parseDate({json.dumps(text)}, 2026, 10)"), text)
 
     def test_parse_time_and_numbers(self):
@@ -52,6 +56,9 @@ class LogicTest(unittest.TestCase):
         for text in ("", "24", "8:60", "12345", "acht"):
             self.assertIn("Beginn", self.error(f"Logic.parseTime({json.dumps(text)}, 'Beginn')"), text)
         self.assertEqual(self.js("['7:48', '7,8', '8'].map(Logic.parseDuration)"), [468, 468, 480])
+        for text in ("7:99", "7:60", "0:75"):  # minutes must stay below 60, as in parseSignedDuration
+            self.assertIsNotNone(self.error(f"Logic.parseDuration({json.dumps(text)})"), text)
+        self.assertEqual(self.js("Logic.parseDuration('7:59')"), 479)
         self.assertEqual(self.js("['30', '30 %', '12,5'].map(Logic.parsePercent)"), [30, 30, 12.5])
         self.assertIsNotNone(self.error("Logic.parsePercent('')"))
         self.assertEqual(self.js("[485, -30].map(Logic.formatMinutes)"), ["8:05", "-0:30"])
