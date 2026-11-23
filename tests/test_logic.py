@@ -228,6 +228,29 @@ class LogicTest(unittest.TestCase):
         self.assertAlmostEqual(r["deltaMinutes"], 4860 - 7410 * 0.6)                       # 6.9 h
         self.assertAlmostEqual(r["officePercent"], 100 * 4860 / 7410)
         self.assertEqual(r["officeNeededMinutes"], 0)                                      # Vorschau 0
+    def test_day_off_with_logged_time_has_a_target(self):
+        # December 2026: 23 weekdays, 25.12. is a holiday -> 22 workdays; 7.12. planned as vacation -> 21
+        def target(entry_days, state="NW"):
+            entries = ",".join("{day: '2026-12-%02d', start: '08:00', end: '16:30', break: 30, location: 'buero'}" % d
+                               for d in entry_days)
+            return self.js(f"""(() => {{ const d = {{settings: {{...Logic.DEFAULT_SETTINGS, state: '{state}'}},
+                entries: [{entries}], plan: {{'2026-12-07': 'urlaub'}}}};
+                const f = Logic.forecast(Logic.monthDays(2026, 12, d), d.settings, '2026-12-31');
+                return [f.report.targetMinutes, f.workdays]; }})()""")
+        self.assertEqual(target([]), [21 * 480, 21])
+        # worked on the vacation day: it has a target again (the report counts it too), "Arbeitstage" stays 21
+        self.assertEqual(target([7]), [22 * 480, 21])
+        # worked on a holiday or a weekend: overtime, no target
+        self.assertEqual(target([25, 26]), [21 * 480, 21])
+        # November 2026 (example): 6 workdays left after vacation, 7 days worked, one of them on vacation -> 56 h target
+        entries = ",".join("{day: '2026-11-%02d', start: '08:00', end: '16:30', break: 30, location: 'buero'}" % d
+                           for d in (13, 16, 17, 18, 19, 20, 23))
+        plan = ",".join("'2026-11-%02d': 'urlaub'" % d for d in (2, 3, 4, 5, 6, 9, 10, 11, 12, 13, 24, 25, 26, 27, 30))
+        r = self.js(f"""(() => {{ const d = {{settings: {{...Logic.DEFAULT_SETTINGS}},
+            entries: [{entries}], plan: {{{plan}}}}};
+            return Logic.forecast(Logic.monthDays(2026, 11, d), d.settings, '2026-11-30').report; }})()""")
+        self.assertEqual(r["targetMinutes"], 56 * 60)
+
     def test_prefill(self):
         data = ("{settings: {...Logic.DEFAULT_SETTINGS}, plan: {'2026-10-05': 'buero'}, entries: "
                 "[{day: '2026-10-06', start: '08:00', end: '16:00', break: 30, location: 'buero'}]}")

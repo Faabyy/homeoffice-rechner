@@ -7,6 +7,16 @@ Datenbankänderungen). Für alle Nutzer verständlich steht dasselbe in `webapp/
 Hinweis: Die Einträge vor dem 05.10.2026 sind aus den Dateidaten rekonstruiert, die vom 05.10.2026 aus dem
 Sitzungsverlauf.
 
+## 2026-11-23 – Sollzeit zählt Tage mit Eintrag auch an freien Tagen
+
+- `Logic.forecast`: Ein Tag, den die App als frei wertet (geplant frei/Urlaub/Schule/krank, oder Mo–Fr außerhalb der
+  Arbeitstage), an dem aber Zeit erfasst ist, bekommt jetzt die Sollzeit eines Arbeitstags (`workedOffDays`). Vorher stand
+  seine Zeit in der Ist-Zeit, aber nicht in der Sollzeit (z. B. 6 Arbeitstage = 48 h bei 7 gearbeiteten Tagen statt 56 h).
+  Folge war eine zu kleine Berechnungsgrundlage (min(Ist, Soll)) und damit eine zu hohe Büro-Quote und ein falsches
+  Soll-Büro. Feiertage und Wochenenden behalten keine Sollzeit; die Zeile
+  „Arbeitstage“ in der Seitenleiste bleibt unverändert. Wirkt auch auf die Homeoffice-Prognose (gleiche Zielzeit).
+- Test `test_day_off_with_logged_time_has_a_target` (Dezember- und Novemberbeispiel).
+
 ## 2026-11-23 – Härtung nach Code-Review (PHP, Sicherheit, Frontend)
 
 Ergebnis eines Reviews mit drei ECC-Prüfern (PHP, Sicherheit, JavaScript); alle Befunde bis auf die unten

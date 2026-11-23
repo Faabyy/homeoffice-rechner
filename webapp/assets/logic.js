@@ -324,7 +324,8 @@ const Logic = (() => {
    * unplanned, unlogged workdays count toward the total as office, so the forecast
    * percentage is a lower bound. Like the office-presence rule, the percentage is taken
    * of min(time worked, target time): the target is workdays x daily target (days off and
-   * holidays already reduce it), so overtime does not dilute the home office share.
+   * holidays already reduce it; a day off with logged time counts again), so overtime does not
+   * dilute the home office share.
    */
   function forecast(days, settings, now = today()) {
     const actual = { [HOME_OFFICE]: 0, [OFFICE]: 0 };
@@ -332,10 +333,12 @@ const Logic = (() => {
     let openDays = 0;
     let workdays = 0;
     let toGo = 0; // target of the workdays still ahead (today included) without entries
+    let workedOffDays = 0; // days planned off (or Mon-Fri outside the workdays) that have logged time anyway
     for (const d of days) {
       for (const [loc, minutes] of Object.entries(d.actual)) actual[loc] += minutes;
       if (d.kind === WORKDAY) workdays += 1;
       const logged = Object.keys(d.actual).length > 0;
+      if (d.kind === DAY_OFF && logged) workedOffDays += 1;
       if (d.kind === WORKDAY && !logged && d.date >= now) toGo += settings.dailyMinutes;
       if (d.kind !== WORKDAY || logged) continue;
       if (d.planned) planned[d.planned] += settings.dailyMinutes;
@@ -346,7 +349,10 @@ const Logic = (() => {
       const basis = Math.min(total, target);
       return { basis, percent: basis === 0 ? 0 : (100 * Math.max(0, basis - (total - homeOffice))) / basis };
     };
-    const target = workdays * settings.dailyMinutes;
+    // A day off with logged time was worked after all, so it has its target like a workday. Without that
+    // the target would be lower than the time worked on workdays alone: the basis (min(worked, target))
+    // and with it the quota and the Soll-Büro would be wrong. Holidays and weekends keep no target.
+    const target = (workdays + workedOffDays) * settings.dailyMinutes;
     const actualTotal = actual[HOME_OFFICE] + actual[OFFICE];
     const expectedHomeOffice = actual[HOME_OFFICE] + planned[HOME_OFFICE];
     const expectedTotal = actualTotal + planned[HOME_OFFICE] + planned[OFFICE] + openDays * settings.dailyMinutes;

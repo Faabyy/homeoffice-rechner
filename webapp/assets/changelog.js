@@ -9,6 +9,15 @@
 
 const CHANGELOG = [
   {
+    id: "2026-11-23-sollzeit",
+    date: "2026-11-23",
+    title: "Sollzeit an freien Tagen mit Eintrag",
+    items: [
+      "Hast du an einem Tag gearbeitet, den du als frei, Urlaub, Schule oder krank eingetragen hattest, zählt dieser Tag "
+        + "jetzt auch zur Sollzeit. Vorher stand seine Zeit nur in der Ist-Zeit, und die Büro-Quote fiel zu hoch aus.",
+    ],
+  },
+  {
     id: "2026-11-23-haertung",
     date: "2026-11-23",
     title: "Sicherer und zuverlässiger",
