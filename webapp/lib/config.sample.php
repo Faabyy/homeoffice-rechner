@@ -25,6 +25,15 @@ return [
     // Nur für die lokale Entwicklung auf false setzen.
     'require_https' => true,
 
+    // Feste Adresse der App (mit Ordner, endet auf /): damit werden Einladungs- und Passwort-Links
+    // gebaut, unabhängig vom Host-Header der Anfrage (empfohlen). Ohne Angabe wird der Host der Anfrage genommen.
+    // 'base_url' => 'https://example.org/homeoffice/',
+
+    // Hinter einem Reverse-Proxy: true = die Adresse des Besuchers steht im letzten Eintrag von X-Forwarded-For
+    // (für Sperrlisten und die Begrenzung von Anmelde-Versuchen). false = X-Forwarded-Proto nicht beachten.
+    // Standard: X-Forwarded-Proto wird beachtet, X-Forwarded-For nicht.
+    // 'trust_proxy' => true,
+
     // Schlüssel für setup.php (mindestens 16 Zeichen, zufällig).
     'setup_key' => 'HIER-EINEN-LANGEN-ZUFAELLIGEN-SCHLUESSEL-EINTRAGEN',
 

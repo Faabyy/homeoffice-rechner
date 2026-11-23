@@ -11,6 +11,15 @@ function db(): PDO
         return $pdo;
     }
     $cfg = config('db');
+    if (!is_array($cfg)) {
+        throw new RuntimeException('Konfiguration: Der Abschnitt "db" fehlt in lib/config.php.');
+    }
+    $required = ($cfg['driver'] ?? 'sqlite') === 'mysql' ? ['host', 'name', 'user', 'password'] : ['path'];
+    foreach ($required as $key) {
+        if (!isset($cfg[$key]) || !is_string($cfg[$key]) || ($key !== 'password' && $cfg[$key] === '')) {
+            throw new RuntimeException("Konfiguration: db.$key fehlt oder ist ungültig in lib/config.php.");
+        }
+    }
     $options = [
         PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
@@ -34,7 +43,7 @@ function db_driver(): string
 
 // Raise this whenever the schema changes below (new table, new column): databases with a lower
 // version run the migration once and are then marked as current.
-const SCHEMA_VERSION = 4;
+const SCHEMA_VERSION = 5;
 
 function schema_version(PDO $pdo): int
 {
@@ -51,6 +60,39 @@ function ensure_schema(PDO $pdo): void
     if (schema_version($pdo) >= SCHEMA_VERSION) {
         return;
     }
+    // Lock while migrating: the first requests after an update arrive in parallel, and a second
+    // migration running at the same time would fail with "table already exists".
+    $mysql = db_driver() === 'mysql';
+    if ($mysql) {
+        $pdo->query("SELECT GET_LOCK('hor_schema', 30)")->fetchAll();
+    } else {
+        $pdo->exec('BEGIN IMMEDIATE');
+    }
+    try {
+        if (schema_version($pdo) < SCHEMA_VERSION) { // another request may have finished it meanwhile
+            migrate_schema($pdo);
+        }
+        if (!$mysql) {
+            $pdo->exec('COMMIT');
+        }
+    } catch (Throwable $e) {
+        if (!$mysql) {
+            try {
+                $pdo->exec('ROLLBACK');
+            } catch (PDOException $ignored) {
+                // no transaction left to roll back
+            }
+        }
+        throw $e;
+    } finally {
+        if ($mysql) {
+            $pdo->query("SELECT RELEASE_LOCK('hor_schema')")->fetchAll();
+        }
+    }
+}
+
+function migrate_schema(PDO $pdo): void
+{
     // Create every missing table (with its indexes) and add missing columns. Existing data
     // stays untouched, so a database from an older version simply gets the new parts.
     $mysql = db_driver() === 'mysql';
@@ -169,6 +211,10 @@ function ensure_schema(PDO $pdo): void
         ['sessions_expires', 'sessions', 'expires_at'],   // clean-up of expired sessions at login
         ['sessions_user', 'sessions', 'user_id'],         // logging a user out everywhere, deleting users
         ['login_failures_at', 'login_failures', 'at'],    // clean-up of old failures
+        ['flex_user', 'flex_adjustments', 'user_id, day'], // loading a user's data (SQLite makes no index for foreign keys)
+        ['feedback_user', 'feedback', 'user_id, created_at'], // rate limit and "my feedback"
+        ['viewer_access_owner', 'viewer_access', 'owner_id'], // who may see an account
+        ['tokens_email', 'tokens', 'email, kind'],        // replacing and revoking links
     ];
     foreach ($tables as $table => $statements) {
         if (!table_exists($pdo, $table)) {
@@ -182,9 +228,9 @@ function ensure_schema(PDO $pdo): void
             $pdo->exec("ALTER TABLE $table ADD COLUMN $column $definition");
         }
     }
-    foreach ($indexes as [$name, $table, $columns]) {
+    foreach ($indexes as [$name, $table, $indexColumns]) {
         try {
-            $pdo->exec("CREATE INDEX $name ON $table ($columns)");
+            $pdo->exec("CREATE INDEX $name ON $table ($indexColumns)");
         } catch (PDOException $e) {
             // exists already (MySQL has no CREATE INDEX IF NOT EXISTS)
         }
@@ -222,11 +268,22 @@ function tx(callable $fn)
     $pdo = db();
     $pdo->beginTransaction();
     try {
+        if (db_driver() === 'sqlite') {
+            // Take the write lock now (a no-op UPDATE starts a write transaction), so that two parallel
+            // requests run one after the other instead of both reading first and then clashing.
+            $pdo->exec("UPDATE schema_meta SET v = v WHERE k = 'version'");
+        }
         $result = $fn($pdo);
         $pdo->commit();
         return $result;
     } catch (Throwable $e) {
-        $pdo->rollBack();
+        if ($pdo->inTransaction()) {
+            try {
+                $pdo->rollBack();
+            } catch (PDOException $ignored) {
+                // keep the original error
+            }
+        }
         throw $e;
     }
 }

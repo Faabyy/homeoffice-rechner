@@ -8,6 +8,8 @@ declare(strict_types=1);
 
 const ROLES = ['user' => 'Nutzer', 'admin' => 'Admin', 'viewer' => 'Nur Lesen'];
 const ADMIN_LOG_LIMIT = 300;
+// the account columns admins work with (never password_hash)
+const USER_COLUMNS = 'id, email, is_admin, is_viewer, created_at, locked_at';
 
 /** Write an entry to the admin log. $target: user row (id, email) or null. */
 function admin_log(array $admin, string $action, ?array $target, string $details = ''): void
@@ -15,13 +17,15 @@ function admin_log(array $admin, string $action, ?array $target, string $details
     db_exec('INSERT INTO admin_log (at, admin_id, admin_email, action, target_id, target_email, details)
              VALUES (?, ?, ?, ?, ?, ?, ?)',
         [time(), $admin['id'], $admin['username'], $action, $target ? (int) $target['id'] : null,
-            $target ? $target['email'] : null, preg_replace('/^(.{500}).+$/us', '$1', $details)]);
+            // first 500 characters; no mbstring needed (it may be missing on the webspace), and
+            // preg fails on invalid UTF-8, then fall back to a byte cut
+            $target ? $target['email'] : null, preg_match('/^.{0,500}/us', $details, $cut) ? $cut[0] : substr($details, 0, 500)]);
 }
 
 /** The user row an admin action is about. */
 function admin_target(int $id): array
 {
-    $row = db_row('SELECT * FROM users WHERE id = ?', [$id]);
+    $row = db_row('SELECT ' . USER_COLUMNS . ' FROM users WHERE id = ?', [$id]);
     if (!$row) {
         throw new UserError('Dieses Konto gibt es nicht (mehr).', 404);
     }
@@ -70,7 +74,7 @@ function admin_overview(): array
             $user['viewedBy'] = $viewedBy[$id] ?? [];
         }
         return $user;
-    }, db_rows('SELECT * FROM users ORDER BY email'));
+    }, db_rows('SELECT ' . USER_COLUMNS . ' FROM users ORDER BY email'));
     $links = array_map(function ($r) {
         return ['id' => (int) $r['id'], 'kind' => $r['kind'], 'username' => $r['email'],
             'isAdmin' => (bool) $r['is_admin'], 'isViewer' => (bool) $r['is_viewer'],
@@ -97,7 +101,7 @@ function admin_invite(array $admin, string $username, bool $isAdmin, bool $isVie
 
 function admin_reset_link(array $admin, string $username): string
 {
-    $row = db_row('SELECT * FROM users WHERE email = ?', [strtolower(trim($username))]);
+    $row = db_row('SELECT ' . USER_COLUMNS . ' FROM users WHERE email = ?', [strtolower(trim($username))]);
     if ($row && $row['locked_at'] !== null) {
         throw new UserError('Das Konto ist gesperrt. Entsperre es zuerst.');
     }
@@ -164,11 +168,18 @@ function admin_set_username(array $admin, int $id, string $username): void
     if (db_row('SELECT id FROM users WHERE email = ?', [$username])) {
         throw new UserError('Diesen Benutzernamen gibt es schon.');
     }
-    tx(function () use ($id, $username, $target) {
-        db_exec('UPDATE users SET email = ? WHERE id = ?', [$username, $id]);
-        // an open password link keeps working for the renamed account
-        db_exec("UPDATE tokens SET email = ? WHERE email = ? AND kind = 'reset'", [$username, $target['email']]);
-    });
+    try {
+        tx(function () use ($id, $username, $target) {
+            db_exec('UPDATE users SET email = ? WHERE id = ?', [$username, $id]);
+            // an open password link keeps working for the renamed account
+            db_exec("UPDATE tokens SET email = ? WHERE email = ? AND kind = 'reset'", [$username, $target['email']]);
+        });
+    } catch (PDOException $e) {
+        if (is_duplicate_key_error($e)) {
+            throw new UserError('Diesen Benutzernamen gibt es schon.'); // taken by a parallel request
+        }
+        throw $e;
+    }
     admin_log($admin, 'username', ['id' => $id, 'email' => $username], $target['email'] . ' → ' . $username);
 }
 
@@ -206,11 +217,12 @@ function admin_delete_user(array $admin, int $id): void
 {
     $target = admin_target($id);
     not_self($admin, $target, 'Du kannst dein eigenes Konto nicht löschen.');
-    tx(function () use ($id) {
+    tx(function () use ($id, $target) {
         // Delete dependents explicitly: SQLite only cascades with foreign_keys on.
         foreach (['entries', 'plan', 'flex_adjustments', 'sessions'] as $table) {
             db_exec("DELETE FROM $table WHERE user_id = ?", [$id]);
         }
+        db_exec("DELETE FROM tokens WHERE email = ? AND kind = 'reset'", [$target['email']]);
         db_exec('DELETE FROM viewer_access WHERE viewer_id = ? OR owner_id = ?', [$id, $id]);
         db_exec('DELETE FROM users WHERE id = ?', [$id]);
     });
@@ -241,9 +253,12 @@ function account_ids($ids, bool $viewers, string $message): array
         $result[] = valid_int($id, 1, PHP_INT_MAX, 'Ungültige Auswahl.');
     }
     $result = array_values(array_unique($result));
-    foreach ($result as $id) {
-        $row = db_row('SELECT is_viewer FROM users WHERE id = ?', [$id]);
-        if (!$row || (bool) (int) $row['is_viewer'] !== $viewers) {
+    if ($result) {
+        // one query for all ids: every one must exist and have the wanted kind
+        $marks = implode(', ', array_fill(0, count($result), '?'));
+        $matching = db_row("SELECT COUNT(*) AS n FROM users WHERE id IN ($marks) AND is_viewer = ?",
+            array_merge($result, [$viewers ? 1 : 0]));
+        if ((int) $matching['n'] !== count($result)) {
             throw new UserError($message);
         }
     }
@@ -270,9 +285,9 @@ function set_viewer_access(array $admin, int $viewerId, $ownerIds): void
     $ids = account_ids($ownerIds, false, 'Lese-Konten können nur Konten mit eigenen Daten sehen.');
     tx(function () use ($viewerId, $ids) {
         db_exec('DELETE FROM viewer_access WHERE viewer_id = ?', [$viewerId]);
-        foreach ($ids as $id) {
-            db_exec('INSERT INTO viewer_access (viewer_id, owner_id) VALUES (?, ?)', [$viewerId, $id]);
-        }
+        db_insert_many('viewer_access', ['viewer_id', 'owner_id'], array_map(function ($id) use ($viewerId) {
+            return [$viewerId, $id];
+        }, $ids));
     });
     admin_log($admin, 'access', $viewer, 'darf sehen: ' . usernames_of($ids));
 }
@@ -287,9 +302,9 @@ function set_owner_access(array $admin, int $ownerId, $viewerIds): void
     $ids = account_ids($viewerIds, true, 'Nur Lese-Konten können Daten anderer sehen.');
     tx(function () use ($ownerId, $ids) {
         db_exec('DELETE FROM viewer_access WHERE owner_id = ?', [$ownerId]);
-        foreach ($ids as $id) {
-            db_exec('INSERT INTO viewer_access (viewer_id, owner_id) VALUES (?, ?)', [$id, $ownerId]);
-        }
+        db_insert_many('viewer_access', ['viewer_id', 'owner_id'], array_map(function ($id) use ($ownerId) {
+            return [$id, $ownerId];
+        }, $ids));
     });
     admin_log($admin, 'access', $owner, 'sichtbar für: ' . usernames_of($ids));
 }

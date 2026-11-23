@@ -112,7 +112,10 @@ function update_feedback(int $id, $status, $reply): void
     }
     if ($reply !== null) {
         $reply = is_string($reply) ? trim($reply) : '';
-        if (!preg_match('//u', $reply) || char_count($reply) > FEEDBACK_MAX_CHARS) {
+        if (!preg_match('//u', $reply)) {
+            throw new UserError('Die Antwort enthält ungültige Zeichen.');
+        }
+        if (char_count($reply) > FEEDBACK_MAX_CHARS) {
             throw new UserError('Die Antwort ist zu lang (höchstens ' . FEEDBACK_MAX_CHARS . ' Zeichen).');
         }
     }

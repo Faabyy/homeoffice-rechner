@@ -50,11 +50,16 @@ function maybe_backup(): void
         if (!backup_due($dir)) {
             return;
         }
-        if (!is_dir($dir) && !@mkdir($dir, 0755)) {
+        // 0700: the copies hold every password hash, nobody but the web server's user needs to read them
+        if (!is_dir($dir) && !@mkdir($dir, 0700)) {
             throw new RuntimeException("Ordner $dir kann nicht angelegt werden");
         }
         $lock = fopen($dir . '/.lock', 'c+');
-        if (!$lock || !flock($lock, LOCK_EX | LOCK_NB)) {
+        if (!$lock) {
+            throw new RuntimeException('Die Sperrdatei der Sicherung kann nicht geöffnet werden');
+        }
+        if (!flock($lock, LOCK_EX | LOCK_NB)) {
+            fclose($lock);
             return; // another request is making the backup right now
         }
         try {
@@ -67,6 +72,7 @@ function maybe_backup(): void
             fwrite($lock, (string) time());
             fflush($lock);
             write_backup($dir);
+            remove_stale_temp_files($dir);
             foreach (array_slice(backup_files($dir), backup_keep()) as $old) {
                 @unlink($old);
             }
@@ -114,6 +120,17 @@ function write_backup(string $dir): void
     if (!is_file($temp) || filesize($temp) === 0 || !rename($temp, $target)) {
         @unlink($temp);
         throw new RuntimeException('Die Sicherung wurde nicht geschrieben');
+    }
+    @chmod($target, 0600);
+}
+
+/** Leftovers of backups that failed half way (older than a day, so a running backup is never touched). */
+function remove_stale_temp_files(string $dir): void
+{
+    foreach (glob($dir . '/sicherung-*.sqlite.tmp') ?: [] as $file) {
+        if (time() - (int) filemtime($file) > 86400) {
+            @unlink($file);
+        }
     }
 }
 

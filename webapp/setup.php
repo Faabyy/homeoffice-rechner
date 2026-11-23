@@ -49,7 +49,9 @@ try {
     $dbOk = true;
     $checks[] = [true, 'Datenbank', 'verbunden'];
 } catch (Throwable $e) {
-    $checks[] = [false, 'Datenbank', 'Fehler: ' . $e->getMessage()];
+    error_log('homeoffice-rechner setup: ' . $e->getMessage());
+    // the details (paths, credentials) belong in the server log, not on the page
+    $checks[] = [false, 'Datenbank', 'Fehler – Einzelheiten stehen im Fehlerprotokoll des Servers'];
 }
 // The PHP dev server (php -S) handles one request at a time and cannot fetch itself.
 if ($validKey && $driver === 'sqlite' && PHP_SAPI !== 'cli-server'
@@ -66,7 +68,13 @@ if ($validKey && $dbOk && $userCount === 0 && ($_SERVER['REQUEST_METHOD'] ?? '')
         if ((string) ($_POST['password'] ?? '') !== (string) ($_POST['password2'] ?? '')) {
             throw new UserError('Die beiden Passwörter stimmen nicht überein.');
         }
-        $userId = create_user((string) ($_POST['username'] ?? ''), (string) ($_POST['password'] ?? ''), true);
+        // count and create in one transaction: two parallel submits must not make two first admins
+        $userId = tx(function () {
+            if ((int) db_row('SELECT COUNT(*) AS n FROM users')['n'] > 0) {
+                throw new UserError('Die Einrichtung ist schon abgeschlossen.');
+            }
+            return create_user((string) ($_POST['username'] ?? ''), (string) ($_POST['password'] ?? ''), true);
+        });
         start_session($userId);
         header('Location: ' . base_path());
         exit;

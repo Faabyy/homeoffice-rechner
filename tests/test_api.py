@@ -236,10 +236,54 @@ class ApiTest(unittest.TestCase):
         self.assertEqual((status, len(data["entries"]), data["flex"]), (200, 1, []))
         self.assertEqual(self.admin.api("flex", {"day": "2026-09-30", "minutes": -20, "note": ""})[0], 200)
         conn = sqlite3.connect(db)
-        self.assertEqual(conn.execute("SELECT v FROM schema_meta WHERE k = 'version'").fetchone()[0], 4)
+        self.assertEqual(conn.execute("SELECT v FROM schema_meta WHERE k = 'version'").fetchone()[0], 5)
         names = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'index'")}
-        self.assertLessEqual({"sessions_expires", "sessions_user", "login_failures_at"}, names)
+        self.assertLessEqual({"sessions_expires", "sessions_user", "login_failures_at", "flex_user",
+                              "feedback_user", "viewer_access_owner", "tokens_email"}, names)
         conn.close()
+
+    def test_strict_validation(self):
+        # "$" in a regex also matches before a trailing newline: such values must be refused
+        for bad in ({"day": "2026-10-06\n"}, {"start": "08:00\n"}, {"end": "16:30\n"}):
+            self.assertEqual(self.admin.api("entry", {**ENTRY, "day": "2026-10-06", **bad})[0], 400, bad)
+        self.assertEqual(self.admin.api("plan", {"day": "2026-10-06\n", "status": "frei"})[0], 400)
+        # a float beyond the int range must not be cast into the allowed range
+        settings = self.admin.api("data")[1]["settings"]
+        for huge in (1e30, 1.8446744073709552e19, -1e30):
+            self.assertEqual(self.admin.api("settings", {**settings, "dailyMinutes": huge})[0], 400, huge)
+        # ids are numbers, not arrays that get cast
+        self.assertEqual(self.admin.api("admin-lock", {"id": [1], "locked": True})[0], 400)
+        self.assertEqual(self.admin.api("admin-export&id=1;2")[0], 400)
+
+    def test_import_names_the_invalid_entry(self):
+        payload = {"settings": self.admin.api("data")[1]["settings"], "plan": {},
+                   "entries": [ENTRY, {**ENTRY, "day": "2026-10-06", "end": "07:00"}]}
+        status, res = self.admin.api("import", payload)
+        self.assertEqual(status, 400)
+        self.assertIn("Eintrag 2", res["error"])
+
+    def test_password_policy_counts_bytes(self):
+        status, res = self.admin.api("admin-invite", {"username": "lang@example.org"})
+        token = res["link"].split("token=")[1]
+        user = Client(self.server)
+        status, res = user.api("redeem", {"token": token, "password": "x" * 73})
+        self.assertEqual(status, 400)
+        self.assertIn("72", res["error"])
+        self.assertEqual(user.api("redeem", {"token": token, "password": "x" * 72})[0], 200)  # link was not used up
+
+    def test_link_is_used_once(self):
+        status, res = self.admin.api("admin-invite", {"username": "einmal@example.org"})
+        token = res["link"].split("token=")[1]
+        self.assertEqual(Client(self.server).api("redeem", {"token": token, "password": "einmal-pw-123"})[0], 200)
+        status, res = Client(self.server).api("redeem", {"token": token, "password": "zweimal-pw-123"})
+        self.assertEqual(status, 400)
+        self.assertIn("ungültig", res["error"])
+
+    def test_host_header_is_checked(self):
+        # a forged Host header must not end up in the links sent out
+        status, res = self.admin.api("admin-invite", {"username": "host@example.org"}, Host="evil.example/<x>")
+        self.assertEqual(status, 200, res)
+        self.assertNotIn("evil", res["link"])
 
     # -- invitations & administration --
 

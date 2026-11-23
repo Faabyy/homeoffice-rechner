@@ -5,11 +5,13 @@ declare(strict_types=1);
 require __DIR__ . '/lib/bootstrap.php';
 
 if (!https_ok()) {
-    header('Location: https://' . ($_SERVER['HTTP_HOST'] ?? '') . ($_SERVER['REQUEST_URI'] ?? '/'));
+    $query = (string) ($_SERVER['QUERY_STRING'] ?? ''); // invitation links carry ?token=…
+    header('Location: https://' . request_host() . base_path() . 'login.php' . ($query !== '' ? '?' . $query : ''));
     exit;
 }
 if (in_blocked_network()) {
     // Blocked networks don't even get the login page (mobile_only, by contrast, still shows it).
+    security_headers();
     http_response_code(403);
     header('Content-Type: text/plain; charset=utf-8');
     header('Cache-Control: no-store');

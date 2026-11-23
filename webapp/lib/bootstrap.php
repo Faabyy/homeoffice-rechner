@@ -5,8 +5,37 @@ declare(strict_types=1);
 // Must stay compatible with PHP 7.4: no match, no str_contains, no nullsafe operator.
 
 ini_set('display_errors', '0');
+// Keep arguments (e.g. the database password of a failed PDO constructor) out of logged stack traces.
+ini_set('zend.exception_ignore_args', '1');
 error_reporting(E_ALL);
 date_default_timezone_set('Europe/Berlin');
+
+/** An error whose message is shown to the user as-is (so it is written in German). */
+class UserError extends Exception
+{
+    /** @var int */
+    public $status;
+
+    public function __construct(string $message, int $status = 400)
+    {
+        parent::__construct($message);
+        $this->status = $status;
+    }
+}
+
+// Anything uncaught in a page script (api.php catches its own): log it and show a plain error page
+// with the security headers instead of an empty 500.
+set_exception_handler(function (Throwable $e) {
+    error_log('homeoffice-rechner: ' . $e);
+    if (!headers_sent()) {
+        http_response_code(500);
+        header('Content-Type: text/html; charset=utf-8');
+        header('Cache-Control: no-store');
+        security_headers();
+    }
+    echo '<!doctype html><html lang="de"><meta charset="utf-8"><title>Fehler</title>'
+        . '<p>Interner Fehler. Bitte später erneut versuchen.</p></html>';
+});
 
 $configFile = getenv('HOR_CONFIG') ?: __DIR__ . '/config.php';
 if (!is_file($configFile)) {
@@ -24,19 +53,6 @@ require __DIR__ . '/data.php';
 require __DIR__ . '/backup.php';
 require __DIR__ . '/feedback.php';
 
-/** An error whose message is shown to the user as-is (so it is written in German). */
-class UserError extends Exception
-{
-    /** @var int */
-    public $status;
-
-    public function __construct(string $message, int $status = 400)
-    {
-        parent::__construct($message);
-        $this->status = $status;
-    }
-}
-
 /** @return mixed */
 function config(string $key)
 {
@@ -48,10 +64,19 @@ function is_https(): bool
     if (!empty($_SERVER['HTTPS']) && strtolower((string) $_SERVER['HTTPS']) !== 'off') {
         return true;
     }
-    if (strtolower((string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https') {
+    // Reverse proxies announce https this way; config trust_proxy = false switches that off.
+    if (config('trust_proxy') !== false
+        && strtolower((string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https') {
         return true;
     }
     return (string) ($_SERVER['SERVER_PORT'] ?? '') === '443';
+}
+
+/** The Host header if it looks like a host name (it comes from the client), else "localhost". */
+function request_host(): string
+{
+    $host = strtolower((string) ($_SERVER['HTTP_HOST'] ?? ''));
+    return preg_match('/^(?:[a-z0-9.-]+|\[[0-9a-f:]+\])(?::\d{1,5})?\z/', $host) ? $host : 'localhost';
 }
 
 /** URL path of the app directory with trailing slash, e.g. "/" or "/homeoffice/". */
@@ -61,10 +86,14 @@ function base_path(): string
     return rtrim($dir, '/') . '/';
 }
 
+/** Absolute URL of the app directory, for links to send out. Config base_url pins it (recommended). */
 function base_url(): string
 {
-    $host = (string) ($_SERVER['HTTP_HOST'] ?? 'localhost');
-    return (is_https() ? 'https://' : 'http://') . $host . base_path();
+    $fixed = config('base_url');
+    if (is_string($fixed) && preg_match('#^https?://[^\s/]+#', $fixed)) {
+        return rtrim($fixed, '/') . '/';
+    }
+    return (is_https() ? 'https://' : 'http://') . request_host() . base_path();
 }
 
 function security_headers(): void

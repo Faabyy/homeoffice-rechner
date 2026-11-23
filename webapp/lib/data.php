@@ -8,6 +8,7 @@ declare(strict_types=1);
 const LOCATIONS = ['homeoffice', 'buero'];
 // 'frei', 'schule' (Berufsschule/Studium), 'krank' and 'urlaub' all mean a day off; they only look different.
 const PLAN_STATUSES = ['homeoffice', 'buero', 'frei', 'schule', 'krank', 'urlaub'];
+const IMPORT_MAX_ROWS = 20000;
 const STATES = ['BW', 'BY', 'BE', 'BB', 'HB', 'HH', 'HE', 'MV', 'NI', 'NW', 'RP', 'SL', 'SN', 'ST', 'SH', 'TH'];
 
 function default_settings(): array
@@ -19,7 +20,8 @@ function default_settings(): array
 
 function valid_day($value): string
 {
-    if (!is_string($value) || !preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $value, $m)
+    // \z, not $: "$" would also accept a trailing newline
+    if (!is_string($value) || !preg_match('/^(\d{4})-(\d{2})-(\d{2})\z/', $value, $m)
         || !checkdate((int) $m[2], (int) $m[3], (int) $m[1])) {
         throw new UserError('Ungültiges Datum.');
     }
@@ -28,7 +30,7 @@ function valid_day($value): string
 
 function valid_time($value, string $label): string
 {
-    if (!is_string($value) || !preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $value)) {
+    if (!is_string($value) || !preg_match('/^([01]\d|2[0-3]):[0-5]\d\z/', $value)) {
         throw new UserError("$label ist keine gültige Uhrzeit.");
     }
     return $value;
@@ -44,11 +46,11 @@ function valid_int($value, int $min, int $max, string $message): int
     if (!is_int($value) && !(is_float($value) && floor($value) === $value)) {
         throw new UserError($message);
     }
-    $value = (int) $value;
+    // Check the range before casting: (int) of a huge float is undefined.
     if ($value < $min || $value > $max) {
         throw new UserError($message);
     }
-    return $value;
+    return (int) $value;
 }
 
 function validate_settings($s): array
@@ -146,7 +148,8 @@ function load_user_data(int $userId): array
 {
     $row = db_row('SELECT settings FROM users WHERE id = ?', [$userId]);
     // Merge with the defaults so settings saved by an older version get newer fields.
-    $settings = array_merge(default_settings(), $row && $row['settings'] ? json_decode($row['settings'], true) : []);
+    $stored = $row && $row['settings'] ? json_decode($row['settings'], true) : null;
+    $settings = array_merge(default_settings(), is_array($stored) ? $stored : []);
     $entries = array_map('entry_from_row',
         db_rows('SELECT * FROM entries WHERE user_id = ? ORDER BY day, start_time', [$userId]));
     $plan = [];
@@ -282,11 +285,25 @@ function import_data(int $userId, $payload): void
     if (!is_array($payload) || !is_array($payload['entries'] ?? null) || !is_array($payload['plan'] ?? null)) {
         throw new UserError('Die Datei enthält keine gültigen Daten.');
     }
+    $flexInput = is_array($payload['flex'] ?? null) ? $payload['flex'] : [];
+    if (count($payload['entries']) > IMPORT_MAX_ROWS || count($payload['plan']) > IMPORT_MAX_ROWS
+        || count($flexInput) > IMPORT_MAX_ROWS) {
+        throw new UserError('Die Datei enthält zu viele Einträge (höchstens ' . IMPORT_MAX_ROWS . ' je Art).');
+    }
     $settings = validate_settings($payload['settings'] ?? null);
-    $entries = array_map('validate_entry', $payload['entries']);
+    $entries = [];
+    foreach (array_values($payload['entries']) as $i => $entry) {
+        try {
+            $entries[] = validate_entry($entry);
+        } catch (UserError $e) {
+            throw new UserError('Eintrag ' . ($i + 1) . ' in der Datei: ' . $e->getMessage());
+        }
+    }
     usort($entries, function ($a, $b) {
         return [$a['day'], $a['start']] <=> [$b['day'], $b['start']];
     });
+    // Sorted by start, so comparing with the predecessor is enough: an entry overlapping an earlier
+    // one would already have overlapped its own predecessor (or been refused there).
     for ($i = 1; $i < count($entries); $i++) {
         $prev = $entries[$i - 1];
         if ($prev['day'] === $entries[$i]['day'] && $entries[$i]['start'] < $prev['end']) {
@@ -300,7 +317,7 @@ function import_data(int $userId, $payload): void
             throw new UserError('Die Datei enthält einen unbekannten Planungsstatus.');
         }
     }
-    $flex = array_map('validate_flex', is_array($payload['flex'] ?? null) ? $payload['flex'] : []);
+    $flex = array_map('validate_flex', $flexInput);
     tx(function () use ($userId, $settings, $entries, $plan, $flex) {
         db_exec('DELETE FROM entries WHERE user_id = ?', [$userId]);
         db_exec('DELETE FROM plan WHERE user_id = ?', [$userId]);

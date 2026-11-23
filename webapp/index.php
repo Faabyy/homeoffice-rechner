@@ -5,7 +5,7 @@ declare(strict_types=1);
 require __DIR__ . '/lib/bootstrap.php';
 
 if (!https_ok()) {
-    header('Location: https://' . ($_SERVER['HTTP_HOST'] ?? '') . ($_SERVER['REQUEST_URI'] ?? '/'));
+    header('Location: https://' . request_host() . base_path());
     exit;
 }
 if (!current_user()) {

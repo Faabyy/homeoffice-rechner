@@ -1,5 +1,8 @@
 DirectoryIndex index.php
 
+# Keine Ordnerlisten (assets/, assets/icons/).
+Options -Indexes
+
 # Immer HTTPS verwenden.
 <IfModule mod_rewrite.c>
     RewriteEngine On
