@@ -9,6 +9,20 @@
 
 const CHANGELOG = [
   {
+    id: "2026-11-23-haertung",
+    date: "2026-11-23",
+    title: "Sicherer und zuverlässiger",
+    items: [
+      "Anmelden: Wer ein falsches Passwort für deinen Namen eingibt, sperrt dich nicht mehr für 15 Minuten aus – "
+        + "die Begrenzung gilt jetzt je Name und Gerät.",
+      "Passwörter dürfen höchstens 72 Bytes lang sein (Umlaute zählen doppelt), denn länger wurde bisher still gekürzt.",
+      "Sollstunden wie „7:99“ werden jetzt abgelehnt statt falsch gerechnet. Datumsangaben brauchen ein Jahr zwischen 1900 und 2999.",
+      "Anmelden, Konto anlegen und Eintrag speichern lassen sich nicht mehr durch einen Doppelklick doppelt auslösen.",
+      "Ein Einladungslink geht nicht verloren, wenn beim ersten Öffnen kurz das Netz ausfällt.",
+      "Reformationstag 2017 ist als Feiertag in allen Bundesländern eingetragen.",
+    ],
+  },
+  {
     id: "2026-11-05-buropraesenz",
     date: "2026-11-05",
     title: "Büropräsenz wie im Report",

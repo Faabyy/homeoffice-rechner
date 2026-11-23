@@ -7,6 +7,63 @@ Datenbankänderungen). Für alle Nutzer verständlich steht dasselbe in `webapp/
 Hinweis: Die Einträge vor dem 05.10.2026 sind aus den Dateidaten rekonstruiert, die vom 05.10.2026 aus dem
 Sitzungsverlauf.
 
+## 2026-11-23 – Härtung nach Code-Review (PHP, Sicherheit, Frontend)
+
+Ergebnis eines Reviews mit drei ECC-Prüfern (PHP, Sicherheit, JavaScript); alle Befunde bis auf die unten
+genannten Ausnahmen sind umgesetzt.
+
+**Datenbank:** `SCHEMA_VERSION` 5. Neue Indizes `flex_user`, `feedback_user`, `viewer_access_owner`, `tokens_email`
+(`GET data` las `flex_adjustments` bisher per Volltabellen-Scan). Die Migration läuft unter einer Sperre
+(`BEGIN IMMEDIATE` bzw. `GET_LOCK`), parallele erste Aufrufe nach einem Update scheitern nicht mehr an „table already exists“.
+
+**Server**
+- Datum und Uhrzeit prüfen mit `\z` statt `$` (`"08:00\n"` wurde akzeptiert); `valid_int` prüft den Bereich vor dem Cast
+  (`(int) 1e30` ergab Müll); Import: Obergrenze 20 000 Zeilen je Art, Fehlermeldung nennt die Nummer des Eintrags;
+  kaputtes `users.settings` führt nicht mehr zu einem Fehler.
+- `api.php`: `JSON_THROW_ON_ERROR` (ungültiges UTF-8 gab eine leere 200-Antwort), Body-Größe vor dem Lesen geprüft,
+  IDs per `request_id()` (Arrays wurden zu 1 gecastet), Backup läuft nach der Antwort (`after_response()`, wirksam bei PHP-FPM).
+- Seiten (`index.php`, `login.php`, `setup.php`): ein globaler Exception-Handler zeigt statt der leeren 500-Seite eine
+  Fehlerseite mit Sicherheits-Headern; `zend.exception_ignore_args` (Passwort aus PDO-Fehlern im Log); `db()` prüft die
+  Pflichtschlüssel der Config; `login.php` sendet die Sicherheits-Header auch bei 403.
+- Links und Anmeldung: Einladungs- und Passwort-Links werden atomar eingelöst (`DELETE … rowCount() === 1`, in `tx()` hält
+  bei SQLite ein Schreibzugriff die Sperre); Doppelanlage von Konten ergibt „Diesen Benutzernamen gibt es schon.“ statt 500;
+  Session-Cookie wird erst nach dem Commit gesetzt; abgelaufene Tokens werden aufgeräumt; beim Löschen eines Kontos
+  verschwinden seine Passwort-Links.
+- Anmelde-Sperre zählt je Benutzername **und** Adresse (Hash), nicht mehr nur je Name: Fremde konnten sonst mit 5 falschen
+  Versuchen das echte Konto (auch Admins) 15 Minuten sperren. Adresslimit weiter 30; IPv6 wird je /64 gezählt. Platzhalter-Hash
+  für unbekannte Namen ist eine Konstante (kein doppeltes bcrypt pro Versuch mehr); Eingaben über 1 KB werden abgewiesen.
+- Passwort: höchstens 72 **Bytes** (bcrypt kürzt still), ungültiges UTF-8 wird gemeldet.
+- `ip_in_network`: IPv4-gemappte IPv6-Adressen (`::ffff:a.b.c.d`) treffen IPv4-Sperren, ungültige Präfixe (`/abc`, `/129`)
+  matchen nicht mehr alles.
+- Host-Header: `request_host()` validiert ihn; Links und Weiterleitungen nutzen ihn bzw. die neue Config `base_url`;
+  neue Config `trust_proxy` (`true`: Besucher-IP aus `X-Forwarded-For`; `false`: `X-Forwarded-Proto` ignorieren).
+  Standardverhalten unverändert, damit ein Server hinter Proxy nicht in eine Weiterleitungsschleife läuft.
+- Admin: `SELECT` ohne `password_hash`, Freigaben ohne N+1 (`db_insert_many`), `admin_log` ohne mbstring,
+  Feedback-Antwort mit ungültigem UTF-8 meldet nicht mehr „zu lang“.
+- Backup: Ordner 0700, Dateien 0600, alte `*.tmp` werden gelöscht, Sperrdatei wird bei Konflikt geschlossen.
+- `setup.php`: Datenbankfehler nur im Server-Log, Anlegen des ersten Admins in einer Transaktion.
+- `webapp/.htaccess`: `Options -Indexes`.
+
+**Frontend**
+- `showAccount()` und `loadAdmin()` verwerfen veraltete Antworten (ein Lesekonto sah sonst Daten des falschen Kontos);
+  Rückmelde-Entwürfe und halb getippte Konto-Änderungen überstehen Neuladen der Verwaltung.
+- `init()` hat ein `.catch`; Tab-Buttons werden überall als `.tabs [data-tab=…]` gewählt (`tabButton()`).
+- `api(action, body, query)` kodiert URL-Parameter und bricht nach 30 s ab (hängende Anfrage blockierte die Plan-Warteschlange).
+- `parseDuration` lehnt Minuten ≥ 60 ab; `parseDate` nur Jahre 1900–2999; Reformationstag 2017 in allen Ländern.
+- Doppelklick-Schutz bei Anmeldung, Einlösen und Eintrag speichern; der Token bleibt in der Adresszeile, bis der Server
+  den Link bestätigt hat; Import setzt den Bearbeiten-Modus zurück; „Heute“ nutzt das aktuelle Datum; Schulferien-Abfrage
+  wird nach 5 Minuten wiederholt; Design-Wechsel überschreibt sich nicht mehr; Langdruck trifft das neu gezeichnete Element;
+  Klicks in der Plan-Warteschlange gehen beim Monatswechsel nicht verloren.
+
+**Demo:** `demo/seed.py` würfelt das Passwort bei jedem Lauf (`demo/data/passwort.txt`, nicht im Repo) statt ein festes im
+öffentlichen Repo zu haben.
+
+**Bewusst nicht umgesetzt:** Neufassung der Autoren-E-Mail in 3 alten Commits (History-Rewrite, Entscheidung des
+Eigentümers); PSR-12-Umformatierung und Namensräume für die Funktionen (reine Formatierung, großer Diff); Aufteilung von
+`app.js` in Module; `PRAGMA journal_mode=WAL` und `BIGINT` für Zeitstempel (nur nach Test auf dem Webspace sinnvoll).
+Der Befund „Import erkennt Überschneidungen nicht vollständig“ war ein Fehlalarm: Nach dem Sortieren nach Beginn genügt
+der Vergleich mit dem Vorgänger.
+
 ## 2026-11-05 – Büropräsenz-Kennzahlen, „Noch X h möglich“ nach Report
 
 - Seitenleiste: neuer Block „Büropräsenz“ (Sollzeit, Ist-Zeit, davon Büro/Homeoffice, Berechnungsgrundlage, Soll-Büro,

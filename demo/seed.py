@@ -1,7 +1,12 @@
 """Fills the demo database of the design test version with sample data (run once, server must be running)."""
-import json, sys, urllib.request, http.cookiejar
+import json, os, secrets, sys, urllib.request, http.cookiejar
 BASE = sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:8090/"
-USER, PASSWORD = "demo", "demo-56f66ef6"
+# Random per run (no fixed password in the public repo); written next to the demo database, which is not committed.
+USER, PASSWORD = "demo", "demo-" + secrets.token_hex(6)
+os.makedirs(os.path.join(os.path.dirname(os.path.abspath(__file__)), "data"), exist_ok=True)
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "passwort.txt"), "w") as f:
+    f.write(PASSWORD + "\n")
+print(f"Demo login: {USER} / {PASSWORD} (also in demo/data/passwort.txt)")
 jar = http.cookiejar.CookieJar()
 opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
 

@@ -157,6 +157,21 @@ Zur Wiederherstellung eine Sicherung nach `data/` kopieren und so benennen wie d
 Bei MySQL gibt es keine automatische Sicherung; dort helfen die Backup-Funktionen des Hosters.
 Zusätzlich kann jede Person ihre Daten selbst exportieren (siehe oben).
 
+## Adresse und Reverse-Proxy (optional)
+
+In `lib/config.php` gibt es zwei optionale Schlüssel (siehe `config.sample.php`):
+
+- **`'base_url' => 'https://example.org/homeoffice/'`**: Die feste Adresse der App. Einladungs- und
+  Passwort-Links werden daraus gebaut. Ohne Angabe nimmt die App den Host der Anfrage; mit Angabe kann ein
+  gefälschter Host-Header keine Links auf fremde Adressen erzeugen. Empfohlen.
+- **`'trust_proxy'`**: Nur für Server hinter einem Reverse-Proxy. `true`: Die Adresse der Besucher wird aus dem
+  letzten Eintrag von `X-Forwarded-For` gelesen (für Sperrlisten und die Begrenzung von Anmelde-Versuchen;
+  ohne das sähe die App nur die Adresse des Proxys). `false`: `X-Forwarded-Proto` wird nicht beachtet.
+
+Der Ordner `data/` ist nur über die `.htaccess` vor Abruf geschützt. Wenn der Hoster `.htaccess` nicht
+auswertet (z. B. nginx), muss `db.path` auf einen Ordner **außerhalb** des Webroots zeigen – die
+Einrichtungsseite (`setup.php`) prüft den Schutz.
+
 ## Updates einspielen
 
 Neue Versionen einfach wieder hochladen – aber **`lib/config.php` und den Ordner `data/` nicht
