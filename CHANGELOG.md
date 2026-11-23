@@ -7,6 +7,16 @@ Datenbankänderungen). Für alle Nutzer verständlich steht dasselbe in `webapp/
 Hinweis: Die Einträge vor dem 05.10.2026 sind aus den Dateidaten rekonstruiert, die vom 05.10.2026 aus dem
 Sitzungsverlauf.
 
+## 2026-11-23 – „Noch X h möglich“ zieht geplantes Homeoffice ab
+
+- `Logic.forecast`: `remaining` war `toGo − officeNeeded`, also die Homeoffice-Zeit, die in den Tagen ab heute überhaupt
+  möglich ist – auch wenn diese Tage schon geplant waren. Bei einem vollständig geplanten Rest des Monats stand dort die
+  ganze mögliche Homeoffice-Zeit, obwohl ein Teil davon schon als Homeoffice geplant war.
+  Jetzt wird das geplante Homeoffice der Tage ab heute abgezogen (`plannedAheadHomeOffice`).
+  Ist mehr geplant als möglich, wird der Wert negativ und die Seitenleiste zeigt „… h über dem Limit“. Ohne Planung
+  unverändert. Entspricht jetzt der Prognose (Limit × erwartete Zeit − erwartetes Homeoffice).
+- Test `test_remaining_home_office_deducts_what_is_planned`; `test_forecast` erwartet den Abzug.
+
 ## 2026-11-23 – Sollzeit zählt Tage mit Eintrag auch an freien Tagen
 
 - `Logic.forecast`: Ein Tag, den die App als frei wertet (geplant frei/Urlaub/Schule/krank, oder Mo–Fr außerhalb der

@@ -9,6 +9,16 @@
 
 const CHANGELOG = [
   {
+    id: "2026-11-23-noch-moeglich",
+    date: "2026-11-23",
+    title: "„Noch X h möglich“ berücksichtigt deine Planung",
+    items: [
+      "Die Anzeige „Noch … h möglich“ zieht jetzt das Homeoffice ab, das du für die restlichen Tage schon geplant hast. "
+        + "Ist der Rest des Monats komplett geplant, zeigt sie nur noch, was zusätzlich möglich wäre, und bei zu viel "
+        + "Homeoffice „… h über dem Limit“.",
+    ],
+  },
+  {
     id: "2026-11-23-sollzeit",
     date: "2026-11-23",
     title: "Sollzeit an freien Tagen mit Eintrag",

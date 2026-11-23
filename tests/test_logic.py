@@ -188,8 +188,9 @@ class LogicTest(unittest.TestCase):
         self.assertEqual(f["planned"], {"homeoffice": 480, "buero": 480})
         self.assertEqual(f["openDays"], 19)
         self.assertAlmostEqual(f["forecastPercent"], 100 * 14 / 174)
-        # 21 workdays still ahead (480 min each); the quota is taken of the 174 h expected for the month
-        self.assertEqual(f["remaining"], int(174 * 60 * 0.3 - 6 * 60))
+        # 21 workdays still ahead (480 min each); the quota is taken of the 174 h expected for the month.
+        # 30 % of that, minus the 6 h logged and the 8 h already planned as home office, is what is left
+        self.assertEqual(f["remaining"], int(174 * 60 * 0.3 - 6 * 60 - 8 * 60))
 
     def test_forecast_is_capped_at_target_time(self):
         # October 2026: 22 workdays = 176 h target; 11 logged days of 10 h (60 h HO, 50 h office)
@@ -251,6 +252,28 @@ class LogicTest(unittest.TestCase):
             return Logic.forecast(Logic.monthDays(2026, 11, d), d.settings, '2026-11-30').report; }})()""")
         self.assertEqual(r["targetMinutes"], 56 * 60)
 
+    def test_remaining_home_office_deducts_what_is_planned(self):
+        # November 2026 on the 23rd (example): two weeks of vacation, 5 days logged (24 h office, 16 h home office),
+        # the 6 days ahead (48 h) planned as 1 x home office and 5 x office. The 88 h basis needs 61.6 h office, so
+        # 37.6 h of the 48 h ahead and at most 10:24 h home office; 8 h of that are planned already: 2:24 h left
+        rows = [("16", "08:00", "16:30", "buero"), ("17", "08:00", "16:30", "buero"), ("18", "08:00", "16:30", "buero"),
+                ("19", "08:00", "16:30", "homeoffice"), ("20", "08:00", "16:30", "homeoffice")]
+        entries = ",".join("{day: '2026-11-%s', start: '%s', end: '%s', break: 30, location: '%s'}" % r for r in rows)
+        vacation = ", ".join("'2026-11-%02d': 'urlaub'" % d for d in (2, 3, 4, 5, 6, 9, 10, 11, 12, 13))
+
+        def remaining(plan):
+            return self.js(f"""(() => {{ const d = {{settings: {{...Logic.DEFAULT_SETTINGS}},
+                entries: [{entries}], plan: {{{vacation}, {plan}}}}};
+                const f = Logic.forecast(Logic.monthDays(2026, 11, d), d.settings, '2026-11-23');
+                return [f.remaining, f.report.officeNeededMinutes, f.report.toGoMinutes, f.openDays]; }})()""")
+        self.assertEqual(remaining("'2026-11-23': 'homeoffice', '2026-11-24': 'buero', '2026-11-25': 'buero', "
+                                   "'2026-11-26': 'buero', '2026-11-27': 'buero', '2026-11-30': 'buero'"),
+                         [144, 2256, 48 * 60, 0])
+        # nothing planned: the whole 10:24 h are still possible
+        self.assertEqual(remaining("")[0], 48 * 60 - 2256)
+        # more home office planned than possible: negative, shown as "über dem Limit"
+        self.assertEqual(remaining("'2026-11-23': 'homeoffice', '2026-11-24': 'homeoffice', "
+                                   "'2026-11-25': 'homeoffice'")[0], 624 - 3 * 480)
     def test_prefill(self):
         data = ("{settings: {...Logic.DEFAULT_SETTINGS}, plan: {'2026-10-05': 'buero'}, entries: "
                 "[{day: '2026-10-06', start: '08:00', end: '16:00', break: 30, location: 'buero'}]}")

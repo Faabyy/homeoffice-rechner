@@ -333,13 +333,17 @@ const Logic = (() => {
     let openDays = 0;
     let workdays = 0;
     let toGo = 0; // target of the workdays still ahead (today included) without entries
+    let plannedAheadHomeOffice = 0; // of that, what is already planned as home office
     let workedOffDays = 0; // days planned off (or Mon-Fri outside the workdays) that have logged time anyway
     for (const d of days) {
       for (const [loc, minutes] of Object.entries(d.actual)) actual[loc] += minutes;
       if (d.kind === WORKDAY) workdays += 1;
       const logged = Object.keys(d.actual).length > 0;
       if (d.kind === DAY_OFF && logged) workedOffDays += 1;
-      if (d.kind === WORKDAY && !logged && d.date >= now) toGo += settings.dailyMinutes;
+      if (d.kind === WORKDAY && !logged && d.date >= now) {
+        toGo += settings.dailyMinutes;
+        if (d.planned === HOME_OFFICE) plannedAheadHomeOffice += settings.dailyMinutes;
+      }
       if (d.kind !== WORKDAY || logged) continue;
       if (d.planned) planned[d.planned] += settings.dailyMinutes;
       else openDays += 1;
@@ -389,9 +393,10 @@ const Logic = (() => {
       forecastPercent: expected.percent,
       limitPercent: settings.limitPercent,
       dailyMinutes: settings.dailyMinutes,
-      // home office minutes still possible this month; negative = even all remaining time in
-      // the office does not reach the quota
-      remaining: toGo - officeNeeded,
+      // home office minutes still possible this month on top of what is already planned as home
+      // office; negative = the plan is over the limit (even all remaining time in the office
+      // would not leave room for it)
+      remaining: toGo - officeNeeded - plannedAheadHomeOffice,
     };
   }
 
