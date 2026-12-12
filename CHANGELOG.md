@@ -7,6 +7,14 @@ Datenbankänderungen). Für alle Nutzer verständlich steht dasselbe in `webapp/
 Hinweis: Die Einträge vor dem 05.10.2026 sind aus den Dateidaten rekonstruiert, die vom 05.10.2026 aus dem
 Sitzungsverlauf.
 
+## 2026-12-12 – Repo aufgeräumt
+
+- Nicht zum Projekt gehörende Dateien aus Repo und Historie entfernt: `.claude/` (Einstellungen für Claude Code),
+  `CLAUDE.md`, `GIT-WORKFLOW.md`; stehen jetzt in `.gitignore`. Testdaten in `tests/test_logic.py`
+  (`test_office_presence_report`, `test_day_off_with_logged_time_has_a_target`,
+  `test_remaining_home_office_deducts_what_is_planned`) durch gleichwertige Beispielwerte ersetzt, ebenso die
+  Beispiele in den Einträgen vom 23.11.2026. Die Historie wurde dafür neu geschrieben (neue Commit-Hashes).
+
 ## 2026-12-12 – Design-Regeln: Farbmodus-Schalter, Tokens, Meta-Tags
 
 - Sichtbarer Farbmodus-Schalter (Auto → Hell → Dunkel) in der Kopfzeile, auf der Anmelde- und der Einrichtungsseite:

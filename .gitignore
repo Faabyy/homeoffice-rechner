@@ -25,8 +25,10 @@ __pycache__/
 *.iml
 .claude/
 
-# Local Claude Code notes
+# Local notes for Claude Code and the own workflow (not part of the project)
+CLAUDE.md
 CLAUDE.local.md
+GIT-WORKFLOW.md
 
 # Crash dumps
 core.*
