@@ -243,6 +243,17 @@ class UiTest(unittest.TestCase):
         self.assertEqual(self.js("getComputedStyle(document.documentElement).colorScheme"), "light")
         self.js("{ const s = document.getElementById('s-scheme'); s.value = 'auto'; s.dispatchEvent(new Event('change')) }")
         self.assertIsNone(self.js("document.documentElement.dataset.scheme ?? null"))
+        # the header toggle cycles Auto → Hell → Dunkel and keeps the dropdown in step
+        toggle = "document.querySelector('.topbar [data-scheme-toggle]')"
+        self.assertEqual(self.js(f"{toggle}.textContent"), "◐Auto")
+        self.js(f"{toggle}.click()")
+        self.assertEqual(self.js(f"[document.documentElement.dataset.scheme, document.getElementById('s-scheme').value, "
+                                 f"{toggle}.getAttribute('aria-label')]"),
+                         ["light", "light", "Farbmodus Hell, wechseln zu Dunkel"])
+        self.js(f"{toggle}.click()")
+        self.assertEqual(self.js("localStorage.getItem('farbmodus')"), "dark")
+        self.js(f"{toggle}.click()")
+        self.assertIsNone(self.js("document.documentElement.dataset.scheme ?? null"))
         # a workday without preset says so
         self.assertEqual(self.js("document.querySelector('#s-weekday-0 option[value=arbeit]').textContent"),
                          "Arbeitstag (nicht vorbelegt)")

@@ -7,6 +7,28 @@ Datenbankänderungen). Für alle Nutzer verständlich steht dasselbe in `webapp/
 Hinweis: Die Einträge vor dem 05.10.2026 sind aus den Dateidaten rekonstruiert, die vom 05.10.2026 aus dem
 Sitzungsverlauf.
 
+## 2026-12-12 – Design-Regeln: Farbmodus-Schalter, Tokens, Meta-Tags
+
+- Sichtbarer Farbmodus-Schalter (Auto → Hell → Dunkel) in der Kopfzeile, auf der Anmelde- und der Einrichtungsseite:
+  Buttons mit `data-scheme-toggle`, Logik in `design.js` (`labelToggles()`, Ereignis `schemechange`, auf das die
+  Auswahl in Einstellungen → Darstellung hört). Gespeichert wie bisher in localStorage `farbmodus`, angewendet vor dem
+  ersten Zeichnen. Auf Handys nur das Symbol (`aria-label` nennt Zustand und nächsten Modus).
+- Neue Datei `assets/tokens.css` (vor den Designs geladen, auch in `setup.php`): Abstands- (`--space-1…13`) und
+  Schriftskala (`--text-2xs…6xl`), `--font-sans`/`--font-mono`. Alle Abstände und Schriftgrößen in `app.css`,
+  `klassisch.css`, `warm.css` und `mobile.css` nutzen sie; Zwischenwerte wurden auf die Skala gerundet (z. B. 14 → 16,
+  18 → 20 px), 1/3/5 px bleiben als Haarlinien und optische Korrekturen. Klassisch: Zusammenfassung über `calc()` an die
+  Reiterhöhe gekoppelt, aktiver Reiter so hoch wie die übrigen.
+- Schatten und Dialog-Hintergrund in einem dunklen Ton der Seitenfarbe (`--shadow` je Design und Farbmodus) statt
+  Schwarz. Grautöne je Palette im selben Farbton (Modern `--off`, Klassisch `--text`/`--muted` hell, `--text` dunkel).
+- `100vh` → `100dvh` in Dialogen. Button-Texte brechen nicht um (`white-space: nowrap`, außer Kalendertagen).
+  Fokusrahmen: Kontextmenü (Modern, Warm) zeigt bei Tastatur einen Rahmen; der per Skript fokussierte Kontotitel nur
+  noch bei Tastaturbedienung ohne Rahmen. `hanging-punctuation` und hängendes „ bei zitierten Rückmeldungen,
+  `prefers-reduced-motion`, `slashed-zero` für Code.
+- Zustände nicht nur über Farbe: Büro-Quote mit ✓/✗, heutiger Tag mit „(heute)“ und `aria-current="date"`, der
+  Prognosebalken nennt „über dem Limit“.
+- Meta: `description`, Open-Graph- und Twitter-Tags mit Vorschaubild `assets/og-image.png` (1200 × 630);
+  `send_page()` ersetzt `{{base_url}}` durch die absolute App-URL. `setup.php` mit `noindex`.
+
 ## 2026-11-23 – „Noch X h möglich“ zieht geplantes Homeoffice ab
 
 - `Logic.forecast`: `remaining` war `toGo − officeNeeded`, also die Homeoffice-Zeit, die in den Tagen ab heute überhaupt

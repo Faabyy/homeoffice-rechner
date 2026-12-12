@@ -117,11 +117,12 @@ function https_ok(): bool
 /**
  * Output an HTML template from lib/. Asset URLs get the file's modification time as version
  * (assets/app.js?v=…), so browsers load new scripts and styles right after an update instead
- * of combining a new page with old cached files.
+ * of combining a new page with old cached files. {{base_url}} becomes the app's absolute URL
+ * (og:image needs one).
  */
 function send_page(string $template): void
 {
-    $html = (string) file_get_contents(__DIR__ . '/' . $template);
+    $html = str_replace('{{base_url}}', h(base_url()), (string) file_get_contents(__DIR__ . '/' . $template));
     echo preg_replace_callback('#"assets/([\w.-]+\.(?:js|css))"#', function ($m) {
         $file = __DIR__ . '/../assets/' . $m[1];
         return '"assets/' . $m[1] . (is_file($file) ? '?v=' . filemtime($file) : '') . '"';

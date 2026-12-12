@@ -5,6 +5,18 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Anmelden · Homeoffice-Rechner</title>
   <meta name="theme-color" content="#ffffff">
+  <meta name="description" content="Homeoffice- und Bürotage planen, Arbeitszeit erfassen und die monatliche Homeoffice-Quote im Blick behalten.">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="de_DE">
+  <meta property="og:site_name" content="Homeoffice-Rechner">
+  <meta property="og:title" content="Homeoffice-Rechner">
+  <meta property="og:description" content="Homeoffice- und Bürotage planen, Arbeitszeit erfassen und die monatliche Homeoffice-Quote im Blick behalten.">
+  <meta property="og:image" content="{{base_url}}assets/og-image.png"> <!-- absolute URL filled in by send_page -->
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Homeoffice-Rechner: Monatskalender mit Homeoffice- und Bürotagen">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="stylesheet" href="assets/tokens.css">
   <link rel="stylesheet" href="assets/app.css" id="css-modern">
   <link rel="stylesheet" href="assets/klassisch.css" id="css-klassisch">
   <link rel="stylesheet" href="assets/warm.css" id="css-warm">
@@ -19,6 +31,7 @@
 </head>
 <body>
   <main class="narrow">
+    <button type="button" class="link scheme-toggle" data-scheme-toggle>Farbmodus</button>
     <h1>Homeoffice-Rechner</h1>
 
     <form id="login-form" class="stack" novalidate>

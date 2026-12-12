@@ -315,7 +315,8 @@ function renderCalendar() {
       type: "button",
       class: classes.join(" "),
       title: [day.school && `${day.school} (Schulferien)`, hint].filter(Boolean).join("\n"),
-      "aria-label": `${dayLabel(day.date)} ${text}${day.school ? `, ${day.school}` : ""}`.trim(),
+      "aria-label": `${dayLabel(day.date)}${day.date === today ? " (heute)" : ""} ${text}${day.school ? `, ${day.school}` : ""}`.trim(),
+      "aria-current": day.date === today ? "date" : undefined,
       "data-date": day.date,
     }, el("span", { class: "num" }, el("span", {}, String(Number(day.date.slice(8))))),
        el("span", { class: "txt" }, el("span", { class: "long" }, text),
@@ -752,7 +753,7 @@ function renderSummary() {
     el("h3", {}, "Homeoffice-Anteil (Prognose)"),
     el("div", { class: `big ${exceeded ? "bad" : "ok"}` }, fmtPercent(f.forecastPercent)),
     el("div", { class: "bar", role: "img",
-      "aria-label": `${fmtPercent(f.forecastPercent)} von maximal ${fmtPercent(f.limitPercent)}` },
+      "aria-label": `${fmtPercent(f.forecastPercent)} von maximal ${fmtPercent(f.limitPercent)}${exceeded ? ", über dem Limit" : ""}` },
       fill, limit),
     remaining,
     el("dl", {},
@@ -771,7 +772,7 @@ function renderSummary() {
         ...row(`Soll-Büro (${fmtPercent(100 - f.limitPercent)})`, `${fmtMinutes(Math.round(r.targetOfficeMinutes))} h`),
         ...row("Delta", el("span", { class: delta < 0 ? "neg" : "pos" }, `${Logic.formatSigned(delta)} h`)),
         ...row("Büro-Quote", el("span", { class: quotaReached ? "pos" : r.officePercent === null ? "" : "neg" },
-          r.officePercent === null ? "–" : fmtPercent(r.officePercent))),
+          r.officePercent === null ? "–" : `${fmtPercent(r.officePercent)} ${quotaReached ? "✓" : "✗"}`)), // not by colour alone
         ...row("Vorschau Monatsende", `noch ${fmtMinutes(r.officeNeededMinutes)} h Büro`),
       ),
     ),
@@ -1055,6 +1056,7 @@ function setupDesign() {
   };
   pick("s-design", Design.DESIGNS, Design.current(), Design.choose);
   pick("s-scheme", Design.SCHEMES, Design.scheme(), Design.chooseScheme);
+  document.addEventListener("schemechange", (event) => { $("s-scheme").value = event.detail; }); // header toggle
 }
 
 // ---- help & news ------------------------------------------------------------------------

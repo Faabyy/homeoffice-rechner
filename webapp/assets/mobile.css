@@ -12,7 +12,7 @@ body {
   padding-right: env(safe-area-inset-right);
   padding-bottom: env(safe-area-inset-bottom);
 }
-.topbar { padding-top: max(12px, env(safe-area-inset-top)); }
+.topbar { padding-top: max(var(--space-6), env(safe-area-inset-top)); }
 body:not(:has(.topbar)) { padding-top: env(safe-area-inset-top); } /* login and setup pages */
 
 .phone-only { display: none; }
@@ -32,13 +32,13 @@ body:not(:has(.topbar)) { padding-top: env(safe-area-inset-top); } /* login and 
 /* ---- touch: bigger targets, and 16px text so iOS doesn't zoom into focused fields ---- */
 
 @media (pointer: coarse) {
-  input:not([type="checkbox"]):not([type="radio"]), select, .field input, .field select { font-size: 16px; }
+  input:not([type="checkbox"]):not([type="radio"]), select, .field input, .field select { font-size: var(--text-lg); }
   input:not([type="checkbox"]):not([type="radio"]), select,
   .form-row button, .form-actions button, .toolbar button { height: 40px; }
-  .segmented label { padding: 8px 14px; font-size: 16px; }
+  .segmented label { padding: var(--space-4) var(--space-7); font-size: var(--text-lg); }
   .month-nav button { min-width: 40px; min-height: 40px; }
-  .account button.link { padding: 8px 6px; }
-  .entries td.actions button.link { padding: 8px 6px; }
+  .account button.link { padding: var(--space-4) var(--space-3); }
+  .entries td.actions button.link { padding: var(--space-4) var(--space-3); }
 }
 
 /* ---- phones ---- */
@@ -49,14 +49,15 @@ body:not(:has(.topbar)) { padding-top: env(safe-area-inset-top); } /* login and 
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
-    gap: 4px 8px;
-    padding-bottom: 8px;
+    gap: var(--space-2) var(--space-4);
+    padding-bottom: var(--space-4);
   }
-  .topbar h1 { grid-column: 1; grid-row: 1; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .topbar h1 { grid-column: 1; grid-row: 1; font-size: var(--text-lg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .account { grid-column: 2; grid-row: 1; gap: 0; }
-  .account button.link { padding-inline: 4px; }
+  .account button.link { padding-inline: var(--space-2); }
   .account:has(.owner-box:not([hidden])) { grid-column: 1 / -1; grid-row: 3; flex-wrap: wrap; }
   #user-name { display: none; } /* no room next to the title and the account links */
+  .account .scheme-label { display: none; } /* the symbol only; the button keeps its aria-label */
   .month-nav { grid-column: 1 / -1; grid-row: 2; justify-content: space-between; }
   .month-nav h2 { flex: 1; min-width: 0; }
 
@@ -80,9 +81,9 @@ body:not(:has(.topbar)) { padding-top: env(safe-area-inset-top); } /* login and 
     top: auto !important;
     bottom: calc(8px + env(safe-area-inset-bottom));
     min-width: 0;
-    box-shadow: 0 -4px 24px rgba(0, 0, 0, .25);
+    box-shadow: 0 -4px 24px hsl(var(--shadow) / .25);
   }
-  .context-menu button { padding: 12px 14px; font-size: 16px; }
+  .context-menu button { padding: var(--space-6) var(--space-7); font-size: var(--text-lg); }
 
   /* time entries as two-line rows instead of a wide table:
      "Do 01.10.  [Büro]      Bearbeiten Löschen" / "07:45 – 16:15 · Pause 30 min      8:00 h"
@@ -92,8 +93,8 @@ body:not(:has(.topbar)) { padding-top: env(safe-area-inset-top); } /* login and 
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0 6px;
-    padding: 6px 4px 8px;
+    gap: 0 var(--space-3);
+    padding: var(--space-3) var(--space-2) var(--space-4);
     border-bottom: 1px solid var(--line);
   }
   .entry-list tbody tr::after { content: ""; flex-basis: 100%; order: 2; }
@@ -113,9 +114,9 @@ body:not(:has(.topbar)) { padding-top: env(safe-area-inset-top); } /* login and 
   .entry-list tbody tr { cursor: pointer; }
   .phone-only { display: block; }
   .entry-list:has(tbody:empty) + .phone-only { display: none; }
-  .entry-list + .phone-only { margin: 8px 4px; }
+  .entry-list + .phone-only { margin: var(--space-4) var(--space-2); }
 
-  .entries th, .entries td { padding-inline: 4px; }
+  .entries th, .entries td { padding-inline: var(--space-2); }
 
   /* settings: the weekday dropdowns use the full width */
   .weekday-selects { width: 100%; }

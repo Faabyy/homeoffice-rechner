@@ -9,6 +9,17 @@
 
 const CHANGELOG = [
   {
+    id: "2026-12-12-farbmodus-schalter",
+    date: "2026-12-12",
+    title: "Hell oder Dunkel mit einem Klick",
+    items: [
+      "Oben rechts gibt es jetzt einen Schalter für den Farbmodus: Ein Klick wechselt zwischen Automatisch (wie dein "
+        + "Gerät), Hell und Dunkel. Die Wahl merkt sich dein Browser, auch auf der Anmeldeseite.",
+      "Kleinere Feinschliffe an Abständen, Schatten und Schriftgrößen in allen drei Designs. Die Büro-Quote zeigt "
+        + "zusätzlich ✓ oder ✗, damit man sie nicht nur an der Farbe erkennt.",
+    ],
+  },
+  {
     id: "2026-11-23-noch-moeglich",
     date: "2026-11-23",
     title: "„Noch X h möglich“ berücksichtigt deine Planung",

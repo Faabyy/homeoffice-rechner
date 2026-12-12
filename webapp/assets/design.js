@@ -4,7 +4,9 @@
 // stylesheets <link id="css-modern">, <link id="css-klassisch"> and <link id="css-warm">, it
 // disables the ones not chosen. It also applies the colour scheme: automatic (system setting),
 // or light/dark chosen explicitly via <html data-scheme>, which the stylesheets honour. Both
-// choices are per browser (localStorage) and changed in Einstellungen → Darstellung.
+// choices are per browser (localStorage) and changed in Einstellungen → Darstellung; the colour
+// scheme also with every button marked data-scheme-toggle (header, login page), which cycles
+// Auto → Hell → Dunkel.
 // Finally it gives <meta name="theme-color"> (the Android status bar of the installed app) the
 // colour at the top of the page, so the bar blends in with every design and colour scheme.
 
@@ -14,6 +16,12 @@ const Design = (() => {
   const DEFAULT = "modern";
   const SCHEME_KEY = "farbmodus";
   const SCHEMES = { auto: "Automatisch (wie das System)", light: "Hell", dark: "Dunkel" };
+  // the toggle button: short label and symbol per scheme (U+FE0E keeps ☀ from turning into an emoji)
+  const TOGGLE = {
+    auto: { label: "Auto", icon: "◐", next: "light" },
+    light: { label: "Hell", icon: "\u2600\uFE0E", next: "dark" },
+    dark: { label: "Dunkel", icon: "\u263E\uFE0E", next: "auto" },
+  };
   // Page background per design and scheme (body background in the stylesheets: keep in sync). Used for
   // theme-color while the page is still loading, so the app's system bars never start out white.
   const PAGE_COLORS = {
@@ -98,6 +106,25 @@ const Design = (() => {
     if (!Object.prototype.hasOwnProperty.call(SCHEMES, name)) return;
     remember(SCHEME_KEY, name);
     applyScheme(name);
+    labelToggles();
+    document.dispatchEvent(new CustomEvent("schemechange", { detail: name }));
+  }
+
+  /** Shows the current scheme on every toggle button: symbol, word, and what a click does. */
+  function labelToggles() {
+    const now = TOGGLE[scheme()];
+    for (const button of document.querySelectorAll("[data-scheme-toggle]")) {
+      const icon = document.createElement("span");
+      icon.className = "scheme-icon";
+      icon.setAttribute("aria-hidden", "true");
+      icon.textContent = now.icon;
+      const label = document.createElement("span");
+      label.className = "scheme-label";
+      label.textContent = now.label;
+      button.replaceChildren(icon, label);
+      button.title = `Farbmodus: ${SCHEMES[scheme()]} · Klick: ${TOGGLE[now.next].label}`;
+      button.setAttribute("aria-label", `Farbmodus ${now.label}, wechseln zu ${TOGGLE[now.next].label}`);
+    }
   }
 
   function current() {
@@ -140,7 +167,14 @@ const Design = (() => {
   apply(current());
   applyScheme(scheme());
   // the body exists only after parsing; "auto" follows the system scheme when it changes
-  document.addEventListener("DOMContentLoaded", () => updateThemeColor());
+  document.addEventListener("DOMContentLoaded", () => {
+    updateThemeColor();
+    labelToggles();
+  });
+  document.addEventListener("click", (event) => {
+    const button = event.target.closest && event.target.closest("[data-scheme-toggle]");
+    if (button) chooseScheme(TOGGLE[scheme()].next);
+  });
   window.addEventListener("load", () => updateThemeColor());
   // back from the background / from the back-forward cache: apply the colour again
   window.addEventListener("pageshow", () => updateThemeColor(true));

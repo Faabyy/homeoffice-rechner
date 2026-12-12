@@ -5,7 +5,19 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Homeoffice-Rechner</title>
   <meta name="theme-color" content="#ffffff">
+  <meta name="description" content="Homeoffice- und Bürotage planen, Arbeitszeit erfassen und die monatliche Homeoffice-Quote im Blick behalten.">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="de_DE">
+  <meta property="og:site_name" content="Homeoffice-Rechner">
+  <meta property="og:title" content="Homeoffice-Rechner">
+  <meta property="og:description" content="Homeoffice- und Bürotage planen, Arbeitszeit erfassen und die monatliche Homeoffice-Quote im Blick behalten.">
+  <meta property="og:image" content="{{base_url}}assets/og-image.png"> <!-- absolute URL filled in by send_page -->
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Homeoffice-Rechner: Monatskalender mit Homeoffice- und Bürotagen">
+  <meta name="twitter:card" content="summary_large_image">
   <meta name="admin-script" content="assets/admin.js"> <!-- loaded on demand by app.js (versioned by send_page) -->
+  <link rel="stylesheet" href="assets/tokens.css">
   <link rel="stylesheet" href="assets/app.css" id="css-modern">
   <link rel="stylesheet" href="assets/klassisch.css" id="css-klassisch">
   <link rel="stylesheet" href="assets/warm.css" id="css-warm">
@@ -30,6 +42,7 @@
     <div class="account">
       <label id="owner-box" class="owner-box" hidden>Ansicht von <select id="owner-select"></select></label>
       <span id="user-name"></span>
+      <button type="button" class="link scheme-toggle" data-scheme-toggle>Farbmodus</button>
       <button type="button" id="feedback-btn" class="link">Feedback</button>
       <button type="button" id="news-btn" class="link">Neuigkeiten</button>
       <button type="button" id="logout" class="link">Abmelden</button>

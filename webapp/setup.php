@@ -89,10 +89,15 @@ if ($validKey && $dbOk && $userCount === 0 && ($_SERVER['REQUEST_METHOD'] ?? '')
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Einrichtung · Homeoffice-Rechner</title>
-  <link rel="stylesheet" href="assets/app.css?v=<?= filemtime(__DIR__ . '/assets/app.css') ?>">
+  <meta name="description" content="Einrichtung des Homeoffice-Rechners: Serverprüfung und erstes Admin-Konto.">
+  <meta name="robots" content="noindex">
+  <link rel="stylesheet" href="assets/tokens.css?v=<?= filemtime(__DIR__ . '/assets/tokens.css') ?>">
+  <link rel="stylesheet" href="assets/app.css?v=<?= filemtime(__DIR__ . '/assets/app.css') ?>" id="css-modern">
+  <script src="assets/design.js?v=<?= filemtime(__DIR__ . '/assets/design.js') ?>"></script>
 </head>
 <body>
   <main class="narrow">
+    <button type="button" class="link scheme-toggle" data-scheme-toggle>Farbmodus</button>
     <h1>Einrichtung</h1>
 <?php if (!$validKey): ?>
     <p class="form-error">Ungültiger oder fehlender Schlüssel. Rufe die Seite mit dem Link aus der Anleitung auf

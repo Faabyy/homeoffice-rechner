@@ -1,0 +1,65 @@
+/*
+ * Shared design tokens for all three designs (app.css, klassisch.css, warm.css) and mobile.css:
+ * the spacing scale, the type scale and the font stacks. Loaded first and never disabled by
+ * design.js. Colours stay in each design's own :root (they differ per design and colour scheme);
+ * a design may override a font stack there (Klassisch: Segoe UI first).
+ */
+
+:root {
+  /* spacing (padding, margin, gap); 1px, 3px and 5px stay literal: hairlines and optical tweaks */
+  --space-1: 2px;
+  --space-2: 4px;
+  --space-3: 6px;
+  --space-4: 8px;
+  --space-5: 10px;
+  --space-6: 12px;
+  --space-7: 16px;
+  --space-8: 20px;
+  --space-9: 24px;
+  --space-10: 32px;
+  --space-11: 40px;
+  --space-12: 48px;
+  --space-13: 64px;
+
+  /* type scale */
+  --text-2xs: 10px;
+  --text-xs: 11px;
+  --text-sm: 12px;
+  --text-md: 13px;
+  --text-base: 14px;
+  --text-lg: 16px;
+  --text-xl: 18px;
+  --text-2xl: 20px;
+  --text-3xl: 24px;
+  --text-4xl: 28px;
+  --text-5xl: 36px;
+  --text-6xl: 40px;
+
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace;
+}
+
+/* quotation marks at the start of a line hang into the margin: natively in Safari, and by hand
+   for the quoted reports, which always start with „ (ticketArticle() in app.js) */
+html { hanging-punctuation: first allow-end last; }
+@supports not (hanging-punctuation: first) {
+  .ticket-quote { text-indent: -.4em; }
+}
+
+code, kbd, samp, pre { font-family: var(--font-mono); font-variant-numeric: slashed-zero; }
+
+/* button labels never wrap (calendar days are buttons too, but their text has to) */
+button:not(.day), label.button { white-space: nowrap; }
+
+/* the colour mode switch (Auto/Hell/Dunkel) in the header and on the login page, see design.js */
+.scheme-toggle .scheme-icon { display: inline-block; width: 1.2em; text-align: center; }
+.narrow > .scheme-toggle { float: right; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
