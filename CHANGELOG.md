@@ -7,6 +7,14 @@ Datenbankänderungen). Für alle Nutzer verständlich steht dasselbe in `webapp/
 Hinweis: Die Einträge vor dem 05.10.2026 sind aus den Dateidaten rekonstruiert, die vom 05.10.2026 aus dem
 Sitzungsverlauf.
 
+## 2026-12-24 – Werbevideo
+
+- `docs/werbevideo/`: 36-Sekunden-Werbevideo (1920×1080, 30 fps) als zeitgesteuerte Seite `video.html`
+  (`render(t)`, im Browser als Vorschau abspielbar). `render.js` nimmt sie mit Playwright/Chromium Bild für Bild
+  auf und baut mit ffmpeg `werbevideo.mp4`; `musik.py` erzeugt die Musik (100 BPM, nur Standardbibliothek),
+  `fonts.js` lädt die Schrift Inter. Erzeugte Dateien stehen in `docs/werbevideo/.gitignore`. Die App selbst
+  ist unverändert.
+
 ## 2026-12-12 – Repo aufgeräumt
 
 - Nicht zum Projekt gehörende Dateien aus Repo und Historie entfernt: `.claude/` (Einstellungen für Claude Code),

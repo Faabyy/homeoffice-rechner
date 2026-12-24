@@ -1,0 +1,489 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Homeoffice-Rechner · Werbevideo</title>
+<!--
+  Werbevideo als zeitgesteuerte Seite: render(t) zeichnet den Zustand zur Sekunde t.
+  render.js ruft das Bild für Bild auf und baut daraus mit ffmpeg das MP4.
+  Im Browser geöffnet läuft es als Vorschau in Echtzeit (?t=12 springt zu Sekunde 12).
+-->
+<style>
+@font-face { font-family: Inter; font-weight: 400; src: url(fonts/inter-400.ttf); }
+@font-face { font-family: Inter; font-weight: 500; src: url(fonts/inter-500.ttf); }
+@font-face { font-family: Inter; font-weight: 600; src: url(fonts/inter-600.ttf); }
+@font-face { font-family: Inter; font-weight: 700; src: url(fonts/inter-700.ttf); }
+@font-face { font-family: Inter; font-weight: 800; src: url(fonts/inter-800.ttf); }
+
+:root {
+  /* Farben aus app.css (Design "Modern"), Abstufungen im selben Blauton */
+  --ink: hsl(215 25% 13%);
+  --ink-2: hsl(215 16% 34%);
+  --ink-3: hsl(215 12% 52%);
+  --line: hsl(215 22% 88%);
+  --page: hsl(215 60% 98%);
+  --card: #ffffff;
+  --accent: hsl(221 83% 53%);
+  --accent-deep: hsl(224 76% 40%);
+  --accent-soft: hsl(214 95% 93%);
+  --ho: #dbeafe;
+  --office: #fde8cc;
+  --off: #edeef1;
+  --holiday: #fde2e2;
+  --vacation: #ccfbf1;
+  --sick: #fef08a;
+  --ok: #15803d;
+  --bad: #dc2626;
+  --shadow: 222 47% 25%;
+
+  --s1: 8px; --s2: 16px; --s3: 24px; --s4: 32px; --s5: 48px; --s6: 64px; --s7: 96px;
+  --t-sm: 26px; --t-md: 34px; --t-lg: 48px; --t-xl: 76px; --t-xxl: 112px;
+}
+* { box-sizing: border-box; margin: 0; }
+html, body { background: hsl(215 30% 20%); }
+body { font-family: Inter, sans-serif; color: var(--ink); -webkit-font-smoothing: antialiased; }
+
+#stage {
+  position: relative; width: 1920px; height: 1080px; overflow: hidden;
+  /* Verlauf mit Zwischenstopps statt linear */
+  background: linear-gradient(135deg,
+    hsl(215 60% 99%) 0%, hsl(215 62% 98%) 30%, hsl(215 66% 96%) 55%,
+    hsl(216 72% 93%) 78%, hsl(217 78% 90%) 100%);
+  transform-origin: 0 0;
+}
+.blob { position: absolute; border-radius: 50%; filter: blur(80px); will-change: transform; }
+#blob1 { width: 760px; height: 760px; left: -200px; top: -260px; background: hsl(214 95% 90% / .9); }
+#blob2 { width: 640px; height: 640px; right: -160px; bottom: -220px; background: hsl(32 95% 90% / .85); }
+#blob3 { width: 420px; height: 420px; left: 55%; top: 10%; background: hsl(214 95% 93% / .7); }
+
+.scene { position: absolute; inset: 0; opacity: 0; will-change: opacity; }
+.center { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+.anim { will-change: transform, opacity; }
+
+/* Szene 1 */
+.hook { font-size: var(--t-xxl); font-weight: 800; letter-spacing: -0.035em; line-height: 1.05; }
+.hook .line { display: block; overflow: hidden; padding: 0 var(--s2) var(--s1); }
+.hook .word { display: inline-block; }
+.hook .blue { color: var(--accent); }
+
+/* Szene 2 */
+.chip {
+  position: absolute; left: 0; top: 0; padding: var(--s2) var(--s4); border-radius: 999px;
+  font-size: var(--t-md); font-weight: 600; white-space: nowrap;
+  box-shadow: 0 10px 30px hsl(var(--shadow) / .12), 0 2px 6px hsl(var(--shadow) / .08);
+  display: flex; align-items: center; gap: var(--s2);
+}
+.chip i { width: 18px; height: 18px; border-radius: 50%; display: inline-block; }
+.s2-text { font-size: var(--t-xl); font-weight: 800; letter-spacing: -0.03em; line-height: 1.1; max-width: 1200px; }
+.s2-text small { display: block; font-size: var(--t-md); font-weight: 500; color: var(--ink-2); letter-spacing: 0; margin-top: var(--s3); }
+
+/* Kalenderkarte */
+.card {
+  position: absolute; background: var(--card); border-radius: 28px;
+  box-shadow: 0 40px 80px hsl(var(--shadow) / .16), 0 8px 20px hsl(var(--shadow) / .08);
+}
+#cal { left: 880px; top: 150px; width: 900px; padding: var(--s5); }
+#cal .head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: var(--s3); }
+#cal .month { font-size: var(--t-md); font-weight: 700; }
+#cal .app { font-size: 22px; font-weight: 500; color: var(--ink-3); }
+.grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 10px; }
+.wd { font-size: 20px; font-weight: 600; color: var(--ink-3); padding: 0 var(--s1) var(--s1); }
+.cell {
+  height: 104px; border-radius: 14px; padding: 10px 12px; position: relative;
+  font-size: 22px; font-weight: 600; border: 2px solid transparent; overflow: hidden;
+}
+.cell .bg { position: absolute; inset: 0; opacity: 0; }
+.cell .n, .cell .l { position: relative; }
+.cell .l { display: block; font-size: 16px; font-weight: 500; color: var(--ink-2); margin-top: 6px; white-space: nowrap; }
+.cell.weekend .n { color: var(--ink-3); }
+.cell.today { border-color: var(--accent); }
+
+/* Szene 3 Text */
+.title-block { position: absolute; left: 140px; top: 330px; width: 680px; }
+.logo-row { display: flex; align-items: center; gap: var(--s3); }
+.logo { width: 92px; height: 92px; border-radius: 24px; background: var(--accent);
+  box-shadow: 0 14px 30px hsl(224 76% 30% / .35); display: grid; place-items: center; flex: none; }
+.brand { font-size: 64px; font-weight: 800; letter-spacing: -0.035em; line-height: 1; }
+.claim { font-size: var(--t-lg); font-weight: 700; letter-spacing: -0.02em; margin-top: var(--s5); line-height: 1.2; }
+.claim .blue { color: var(--accent); }
+.sub { font-size: var(--t-sm); color: var(--ink-2); margin-top: var(--s3); line-height: 1.45; font-weight: 400; }
+.hint { display: inline-flex; gap: var(--s2); margin-top: var(--s4); }
+.key { font-size: 22px; font-weight: 600; padding: 10px 18px; border-radius: 12px; background: var(--card);
+  box-shadow: 0 4px 12px hsl(var(--shadow) / .1); white-space: nowrap; }
+
+#cursor { position: absolute; left: 0; top: 0; width: 44px; height: 44px; z-index: 5; }
+#ripple { position: absolute; left: 0; top: 0; width: 80px; height: 80px; margin: -40px 0 0 -40px;
+  border-radius: 50%; border: 4px solid var(--accent); opacity: 0; }
+
+/* Szene 4: Prognose */
+#panel { left: 1000px; top: 250px; width: 780px; padding: var(--s5) var(--s6); }
+.p-label { font-size: var(--t-sm); font-weight: 500; color: var(--ink-3); }
+.p-num { font-size: 150px; font-weight: 800; letter-spacing: -0.04em; line-height: 1; margin-top: var(--s2);
+  font-variant-numeric: tabular-nums; }
+.bar { position: relative; height: 22px; border-radius: 11px; background: var(--off); margin-top: var(--s5); }
+.bar .fill { position: absolute; left: 0; top: 0; bottom: 0; width: 100%; border-radius: 11px;
+  background: linear-gradient(90deg, hsl(221 83% 58%), hsl(221 83% 53%) 60%, hsl(224 76% 46%));
+  transform-origin: 0 50%; transform: scaleX(0); }
+.bar .mark { position: absolute; left: 30%; top: -14px; width: 5px; height: 50px; border-radius: 3px; background: var(--ink); }
+.bar .mark-l { position: absolute; left: 30%; top: 46px; transform: translateX(-50%); font-size: 22px; font-weight: 500;
+  color: var(--ink-3); white-space: nowrap; }
+.p-rest { margin-top: var(--s7); font-size: var(--t-md); font-weight: 600; white-space: nowrap; display: flex; align-items: center; gap: var(--s2); }
+.p-rest .ok { width: 46px; height: 46px; border-radius: 50%; background: var(--ok); display: grid; place-items: center; flex: none; }
+.p-rows { margin-top: var(--s4); padding-top: var(--s4); border-top: 2px solid var(--line); display: grid;
+  grid-template-columns: auto 1fr; gap: 12px var(--s4); font-size: 24px; }
+.p-rows dt { color: var(--ink-3); font-weight: 500; }
+.p-rows dd { font-weight: 600; font-variant-numeric: tabular-nums; }
+.s4-cap { position: absolute; left: 0; right: 0; top: 96px; text-align: center; font-size: 60px; font-weight: 800; letter-spacing: -0.03em; }
+.s4-cap .blue { color: var(--accent); }
+
+/* Szene 5: Funktionen */
+.s5-head { position: absolute; left: 0; right: 0; top: 130px; text-align: center; font-size: var(--t-xl);
+  font-weight: 800; letter-spacing: -0.03em; }
+.features { position: absolute; left: 180px; right: 180px; top: 330px; display: grid;
+  grid-template-columns: repeat(3, 1fr); gap: var(--s4); }
+.feat { background: var(--card); border-radius: 24px; padding: var(--s4) var(--s4) var(--s5);
+  box-shadow: 0 20px 50px hsl(var(--shadow) / .10), 0 4px 10px hsl(var(--shadow) / .06); }
+.feat .ic { width: 68px; height: 68px; border-radius: 18px; display: grid; place-items: center; }
+.feat h3 { font-size: 32px; font-weight: 700; letter-spacing: -0.015em; margin-top: var(--s3); }
+.feat p { font-size: 22px; font-weight: 400; color: var(--ink-2); margin-top: 10px; line-height: 1.4; }
+
+/* Szene 6: Designs */
+.s6-head { position: absolute; left: 0; right: 0; top: 90px; text-align: center; font-size: 64px;
+  font-weight: 800; letter-spacing: -0.03em; }
+.s6-sub { position: absolute; left: 0; right: 0; top: 180px; text-align: center; font-size: var(--t-md);
+  font-weight: 500; color: var(--ink-2); }
+.shot { position: absolute; width: 760px; border-radius: 18px; overflow: hidden; background: var(--card);
+  box-shadow: 0 40px 80px hsl(var(--shadow) / .22), 0 6px 16px hsl(var(--shadow) / .1); }
+.shot .bar3 { height: 36px; display: flex; gap: 9px; align-items: center; padding: 0 16px; background: hsl(215 25% 93%); }
+.shot .bar3 i { width: 13px; height: 13px; border-radius: 50%; background: hsl(215 16% 76%); }
+.shot img { display: block; width: 100%; }
+.shot .tag { position: absolute; right: 14px; top: 6px; font-size: 17px; font-weight: 600; color: var(--ink-2); }
+.phone { position: absolute; width: 330px; border-radius: 48px; padding: 14px; background: hsl(215 28% 12%);
+  box-shadow: 0 50px 90px hsl(var(--shadow) / .35), 0 8px 20px hsl(var(--shadow) / .2); }
+.phone img { display: block; width: 100%; border-radius: 36px; }
+
+/* Szene 7: Abschluss */
+.out-brand { font-size: 104px; font-weight: 800; letter-spacing: -0.04em; margin-top: var(--s5); }
+.out-claim { font-size: var(--t-lg); font-weight: 600; color: var(--ink-2); margin-top: var(--s2); }
+.out-claim b { color: var(--accent); font-weight: 700; }
+.pills { display: flex; gap: var(--s2); margin-top: var(--s6); }
+.pill { font-size: 24px; font-weight: 600; padding: 14px 26px; border-radius: 999px; background: var(--card);
+  box-shadow: 0 6px 18px hsl(var(--shadow) / .1); white-space: nowrap; display: flex; gap: 12px; align-items: center; }
+.url { margin-top: var(--s5); font-size: 28px; font-weight: 600; color: var(--accent-deep); padding: 10px 22px;
+  border-radius: 14px; background: var(--accent-soft); font-variant-numeric: slashed-zero; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div class="blob" id="blob1"></div>
+  <div class="blob" id="blob2"></div>
+  <div class="blob" id="blob3"></div>
+
+  <!-- 1: Frage -->
+  <section class="scene center" id="sc1">
+    <h1 class="hook">
+      <span class="line"><span class="word">Wie</span> <span class="word">viel</span> <span class="word blue">Homeoffice</span></span>
+      <span class="line"><span class="word">geht</span> <span class="word">diesen</span> <span class="word">Monat</span> <span class="word">noch?</span></span>
+    </h1>
+  </section>
+
+  <!-- 2: Problem -->
+  <section class="scene" id="sc2">
+    <div class="center" style="position:absolute;inset:0">
+      <p class="s2-text anim" id="s2t">Grenze, Feiertage, Urlaub, Krankheit&nbsp;…
+        <small>Im Kopf rechnet das niemand gern.</small></p>
+    </div>
+    <div class="chip anim" style="background:var(--ho)"><i style="background:var(--accent)"></i>max. 30 % Homeoffice</div>
+    <div class="chip anim" style="background:var(--holiday)"><i style="background:#e05a5a"></i>Feiertage je Bundesland</div>
+    <div class="chip anim" style="background:var(--vacation)"><i style="background:#14a38b"></i>Urlaub</div>
+    <div class="chip anim" style="background:var(--sick)"><i style="background:#c9a300"></i>Krank</div>
+    <div class="chip anim" style="background:#e0d7fe"><i style="background:#7c5cf0"></i>Berufsschule</div>
+    <div class="chip anim" style="background:var(--office)"><i style="background:#e08a2b"></i>Bürotage</div>
+    <div class="chip anim" style="background:#fff"><i style="background:var(--ink-3)"></i>Gleitzeit</div>
+  </section>
+
+  <!-- 3 + 4: Kalender und Prognose -->
+  <section class="scene" id="sc3">
+    <div class="title-block anim" id="tb">
+      <div class="logo-row">
+        <div class="logo anim" id="logo">
+          <svg width="52" height="52" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="16" rx="3"/><path d="M3 9.5h18M8 3v3M16 3v3"/><path d="M8.5 14.5l2.2 2.2 4.8-4.8"/></svg>
+        </div>
+        <div class="brand">Homeoffice-<br>Rechner</div>
+      </div>
+      <p class="claim anim" id="claim">Homeoffice und Büro<br><span class="blue">mit einem Klick</span> planen.</p>
+      <div class="hint anim" id="hint"><span class="key">Klick: Homeoffice ↔ Büro</span><span class="key">Rechtsklick: Urlaub, Krank …</span></div>
+    </div>
+
+    <div class="card anim" id="cal">
+      <div class="head"><span class="month">Oktober 2026</span><span class="app">Planung</span></div>
+      <div class="grid" id="grid"></div>
+    </div>
+
+    <div class="card anim" id="panel">
+      <div class="p-label">Homeoffice-Anteil (Prognose)</div>
+      <div class="p-num" id="pnum">0,0 %</div>
+      <div class="bar"><div class="fill" id="pfill"></div><div class="mark"></div><div class="mark-l">max. 30,0 %</div></div>
+      <div class="p-rest anim" id="prest">
+        <span class="ok"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
+        Noch 4:20 h möglich
+      </div>
+      <dl class="p-rows anim" id="prows">
+        <dt>Erfasst</dt><dd>23:30 HO · 32:25 Büro</dd>
+        <dt>Gleitzeit</dt><dd style="color:var(--ok)">+1:34 h</dd>
+      </dl>
+    </div>
+    <p class="s4-cap anim" id="cap4">Die Prognose rechnet <span class="blue">bei jedem Klick</span> mit.</p>
+
+    <div id="ripple"></div>
+    <svg id="cursor" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 2.5l15 9.2-6.6 1.4 3.9 7.4-2.9 1.5-3.9-7.4L4.6 19z" fill="#111827" stroke="#fff" stroke-width="1.4" stroke-linejoin="round"/></svg>
+  </section>
+
+  <!-- 5: Funktionen -->
+  <section class="scene" id="sc5">
+    <h2 class="s5-head anim" id="s5h">Alles drin, was du brauchst.</h2>
+    <div class="features">
+      <div class="feat anim"><div class="ic" style="background:var(--ho)"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div>
+        <h3>Zeiterfassung</h3><p>Beginn, Ende, Pause – mit Vorschlag aus der Planung.</p></div>
+      <div class="feat anim"><div class="ic" style="background:#dcfce7"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#15803d" stroke-width="2" stroke-linecap="round"><path d="M4 17l5-5 4 4 7-8"/><path d="M15 8h5v5"/></svg></div>
+        <h3>Gleitzeitkonto</h3><p>Plus und Minus pro Monat, Korrekturen inklusive.</p></div>
+      <div class="feat anim"><div class="ic" style="background:var(--holiday)"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#dc2626" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/></svg></div>
+        <h3>Feiertage &amp; Ferien</h3><p>Für jedes Bundesland, Schulferien zur Anzeige.</p></div>
+      <div class="feat anim"><div class="ic" style="background:var(--office)"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#c2410c" stroke-width="2" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></div>
+        <h3>Büropräsenz</h3><p>Soll, Ist, Quote und Delta – wie im Report.</p></div>
+      <div class="feat anim"><div class="ic" style="background:#e0d7fe"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#6d28d9" stroke-width="2" stroke-linecap="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><circle cx="17.5" cy="9" r="2.5"/><path d="M17 14.5c2.4.2 4 1.8 4.5 4.5"/></svg></div>
+        <h3>Mehrere Konten</h3><p>Einladung per Link, Admins und Lese-Konten.</p></div>
+      <div class="feat anim"><div class="ic" style="background:var(--vacation)"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#0f766e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-4.5"/></svg></div>
+        <h3>Deine Daten</h3><p>Eigener Server, automatische Sicherung, Export.</p></div>
+    </div>
+  </section>
+
+  <!-- 6: Designs und Handy -->
+  <section class="scene" id="sc6">
+    <h2 class="s6-head anim" id="s6h">Drei Designs. Hell und dunkel.</h2>
+    <p class="s6-sub anim" id="s6s">Und als App aufs Handy – ganz ohne App-Store.</p>
+    <div class="shot anim" id="sh1"><div class="bar3"><i></i><i></i><i></i></div><img src="../screenshots/klassisch-hell-einstellungen.png" alt=""></div>
+    <div class="shot anim" id="sh2"><div class="bar3"><i></i><i></i><i></i></div><img src="../screenshots/warm-dunkel-neuigkeiten.png" alt=""></div>
+    <div class="shot anim" id="sh3"><div class="bar3"><i></i><i></i><i></i></div><img src="../screenshots/modern-dunkel-zeiterfassung.png" alt=""></div>
+    <div class="phone anim" id="ph1"><img src="../screenshots/handy-modern-hell-planung.png" alt=""></div>
+  </section>
+
+  <!-- 7: Abschluss -->
+  <section class="scene center" id="sc7">
+    <div class="logo anim" id="logo7" style="width:140px;height:140px;border-radius:36px">
+      <svg width="80" height="80" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="16" rx="3"/><path d="M3 9.5h18M8 3v3M16 3v3"/><path d="M8.5 14.5l2.2 2.2 4.8-4.8"/></svg>
+    </div>
+    <div class="out-brand anim" id="ob">Homeoffice-Rechner</div>
+    <div class="out-claim anim" id="oc">Planen. Erfassen. <b>Im Rahmen bleiben.</b></div>
+    <div class="pills">
+      <span class="pill anim">Kostenlos</span>
+      <span class="pill anim">Läuft auf jedem PHP-Webspace</span>
+      <span class="pill anim">Handy und Desktop</span>
+    </div>
+    <div class="url anim" id="url">github.com/Faabyy/homeoffice-rechner</div>
+  </section>
+</div>
+
+<script>
+// ---------- Kalenderdaten (wie die Demo, Oktober 2026 beginnt am Donnerstag) ----------
+const PLAN = {
+  1: 'office', 2: 'ho', 3: 'holiday', 5: 'office', 6: 'office', 7: 'ho', 8: 'office', 9: 'ho',
+  12: 'office', 13: 'vacation', 14: 'vacation', 15: 'office', 16: 'ho',
+  19: 'ho', 20: 'sick', 21: 'office', 22: 'office', 23: 'ho', 26: 'office', 27: 'off', 28: 'ho', 29: 'office', 30: 'office'
+};
+const LABEL = { ho: 'Homeoffice', office: 'Büro', holiday: 'Feiertag', vacation: 'Urlaub', sick: 'Krank', off: 'Frei' };
+const COLOR = { ho: 'var(--ho)', office: 'var(--office)', holiday: 'var(--holiday)', vacation: 'var(--vacation)', sick: 'var(--sick)', off: 'var(--off)' };
+const CLICK_DAY = 22;            // Tag, den der Mauszeiger anklickt: leer → Homeoffice → Büro
+const grid = document.getElementById('grid');
+['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].forEach(d => grid.insertAdjacentHTML('beforeend', `<div class="wd">${d}</div>`));
+const cells = [];
+for (let i = 0; i < 3; i++) grid.insertAdjacentHTML('beforeend', '<div></div>');
+for (let d = 1; d <= 31; d++) {
+  const wd = (d + 2) % 7;        // 0 = Mo
+  const el = document.createElement('div');
+  el.className = 'cell anim' + (wd >= 5 ? ' weekend' : '') + (d === 10 ? ' today' : '');
+  el.innerHTML = `<span class="bg"></span><span class="n">${d}</span><span class="l"></span>`;
+  el.style.background = wd >= 5 ? 'transparent' : 'hsl(215 30% 97%)';
+  grid.appendChild(el);
+  cells.push({ d, el, bg: el.querySelector('.bg'), l: el.querySelector('.l'), state: null });
+}
+function setCell(c, state, alpha) {
+  if (c.state !== state) {
+    c.state = state;
+    c.bg.style.background = state ? COLOR[state] : 'transparent';
+    c.l.textContent = state ? LABEL[state] : '';
+  }
+  c.bg.style.opacity = alpha;
+  c.l.style.opacity = alpha;
+}
+
+// ---------- Hilfen ----------
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const lerp = (a, b, p) => a + (b - a) * p;
+const E = {
+  out: p => 1 - Math.pow(1 - p, 3),
+  outQuint: p => 1 - Math.pow(1 - p, 5),
+  inOut: p => p < .5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2,
+  in: p => p * p * p,
+  back: p => { const c = 1.6; return 1 + (c + 1) * Math.pow(p - 1, 3) + c * Math.pow(p - 1, 2); },
+};
+// Fortschritt 0..1 zwischen t0 und t1 mit Easing
+const k = (t, t0, t1, e = E.out) => e(clamp((t - t0) / (t1 - t0)));
+const set = (el, o, tf) => { el.style.opacity = o; el.style.transform = tf || 'none'; };
+// Ein-/Ausblenden einer Szene als Gruppe (Opacity am Container)
+function sceneAlpha(t, a, b, fin = .35, fout = .35) {
+  if (t < a || t > b) return 0;
+  return Math.min(k(t, a, a + fin, E.inOut), 1 - k(t, b - fout, b, E.inOut));
+}
+
+// Takte der Musik: 100 BPM, 4/4 → 2,4 s pro Takt; Szenenwechsel liegen auf Taktgrenzen
+const BAR = 2.4;
+const S = { s1: [0, 2 * BAR], s2: [2 * BAR, 4 * BAR], s3: [4 * BAR, 9 * BAR], s5: [9 * BAR, 11 * BAR],
+            s6: [11 * BAR, 13 * BAR], s7: [13 * BAR, 15 * BAR] };
+const DURATION = 15 * BAR;       // 36 s
+
+const chipPos = [[300, 250], [1300, 200], [210, 640], [1500, 560], [620, 820], [1180, 860], [880, 140]];
+const fmtPct = v => v.toFixed(1).replace('.', ',') + ' %';
+
+function render(t) {
+  // Hintergrund bewegt sich langsam
+  $('#blob1').style.transform = `translate(${Math.sin(t * .25) * 80}px, ${Math.cos(t * .2) * 60}px)`;
+  $('#blob2').style.transform = `translate(${Math.cos(t * .22) * 90}px, ${Math.sin(t * .27) * 50}px)`;
+  $('#blob3').style.transform = `translate(${Math.sin(t * .18 + 1) * 140}px, ${Math.cos(t * .3) * 90}px) scale(${1 + Math.sin(t * .4) * .1})`;
+
+  // --- 1: Frage, Wort für Wort ---
+  $('#sc1').style.opacity = sceneAlpha(t, ...S.s1, .01, .45);
+  $$('#sc1 .word').forEach((w, i) => {
+    const p = k(t, .25 + i * .11, .95 + i * .11, E.outQuint);
+    set(w, p, `translateY(${(1 - p) * 110}%)`);
+  });
+  { const p = k(t, 3.9, 4.8, E.in); $('#sc1 .hook').style.transform = `scale(${1 + p * .08})`; }
+
+  // --- 2: Problem ---
+  const a2 = S.s2[0];
+  $('#sc2').style.opacity = sceneAlpha(t, ...S.s2, .3, .4);
+  { const p = k(t, a2 + .1, a2 + .9); set($('#s2t'), p, `translateY(${(1 - p) * 40}px)`); }
+  $$('#sc2 .chip').forEach((c, i) => {
+    const p = k(t, a2 + .35 + i * .14, a2 + 1.05 + i * .14, E.back);
+    const drift = (t - a2) * 14;
+    const [x, y] = chipPos[i];
+    const dx = Math.sin(t * .8 + i) * 12, dy = Math.cos(t * .7 + i * 2) * 10;
+    const out = k(t, S.s2[1] - .6, S.s2[1], E.in);
+    const cx = 960, cy = 540;
+    const ox = (x - cx) * out * .5, oy = (y - cy) * out * .5;
+    set(c, clamp(p * 1.4) * (1 - out), `translate(${x + dx + ox}px, ${y + dy + oy - drift * (i % 2 ? 1 : -1) * .2}px) scale(${.6 + .4 * p}) rotate(${(i % 3 - 1) * 3 * (1 - p)}deg)`);
+  });
+
+  // --- 3: Marke + Kalender, danach 4: Prognose ---
+  const a3 = S.s3[0], b3 = S.s3[1];
+  $('#sc3').style.opacity = sceneAlpha(t, a3, b3, .3, .4);
+  const t4 = a3 + 3 * BAR;        // ab hier Prognose (16,8 s)
+  {
+    const p = k(t, a3 + .1, a3 + .9, E.outQuint);
+    const away = k(t, t4 - .3, t4 + .5, E.inOut);
+    set($('#tb'), p * (1 - away), `translateX(${(1 - p) * -60 - away * 80}px)`);
+    const lp = k(t, a3, a3 + .8, E.back);
+    $('#logo').style.transform = `scale(${lp}) rotate(${(1 - lp) * -20}deg)`;
+    const cp = k(t, a3 + .6, a3 + 1.3); set($('#claim'), cp, `translateY(${(1 - cp) * 30}px)`);
+    const hp = k(t, a3 + 3.4, a3 + 4); set($('#hint'), hp, `translateY(${(1 - hp) * 20}px)`);
+  }
+  // Kalenderkarte fährt ein und rückt in Szene 4 nach links
+  {
+    const p = k(t, a3 + .3, a3 + 1.2, E.outQuint);
+    const mv = k(t, t4 - .2, t4 + .8, E.inOut);
+    const x = lerp(60 * (1 - p), -803, mv), y = lerp(40 * (1 - p), 70, mv), s = lerp(.96 + .04 * p, .86, mv);
+    set($('#cal'), p, `translate(${x}px, ${y}px) scale(${s})`);
+  }
+  // Zellen erscheinen nacheinander, Planung füllt sich
+  cells.forEach((c, i) => {
+    const p = k(t, a3 + .7 + i * .025, a3 + 1.2 + i * .025, E.out);
+    c.el.style.opacity = p;
+    c.el.style.transform = `scale(${.85 + .15 * p})`;
+    let state = PLAN[c.d] || null, alpha = k(t, a3 + 1.4 + i * .05, a3 + 1.7 + i * .05);
+    if (c.d === CLICK_DAY) {
+      const c1 = a3 + 4.6, c2 = a3 + 5.4;     // zwei Klicks
+      if (t < c1) { state = null; alpha = 0; }
+      else if (t < c2) { state = 'ho'; alpha = k(t, c1, c1 + .15); }
+      else { state = 'office'; alpha = 1; }
+    }
+    setCell(c, state, alpha);
+  });
+  // Mauszeiger
+  {
+    const target = cells.find(c => c.d === CLICK_DAY).el.getBoundingClientRect();
+    const st = $('#stage').getBoundingClientRect(), sc = st.width / 1920;
+    const tx = (target.left - st.left) / sc + 70, ty = (target.top - st.top) / sc + 55;
+    const p = k(t, a3 + 3.4, a3 + 4.5, E.inOut);
+    const vis = k(t, a3 + 3.3, a3 + 3.6) * (1 - k(t, t4 - .6, t4 - .2));
+    const x = lerp(1820, tx, p), y = lerp(1000, ty, p);
+    const press = [a3 + 4.6, a3 + 5.4].reduce((m, c) => Math.max(m, 1 - Math.abs(t - c) / .12), 0);
+    set($('#cursor'), vis, `translate(${x}px, ${y}px) scale(${1 - clamp(press) * .15})`);
+    const rp = [a3 + 4.6, a3 + 5.4].map(c => clamp((t - c) / .5)).find(v => v > 0 && v < 1) || 0;
+    set($('#ripple'), rp ? (1 - rp) * .8 * vis : 0, `translate(${x}px, ${y}px) scale(${.3 + rp})`);
+  }
+  // Prognose
+  {
+    const p = k(t, t4 + .3, t4 + 1.1, E.outQuint);
+    set($('#panel'), p, `translateX(${(1 - p) * 120}px)`);
+    const n = k(t, t4 + .8, t4 + 2.6, E.out);
+    $('#pnum').textContent = fmtPct(26.9 * n);
+    $('#pfill').style.transform = `scaleX(${.269 * n})`;
+    const r = k(t, t4 + 2.5, t4 + 3.1, E.back); set($('#prest'), clamp(r), `translateY(${(1 - r) * 24}px)`);
+    const rw = k(t, t4 + 2.9, t4 + 3.5); set($('#prows'), rw, `translateY(${(1 - rw) * 20}px)`);
+    const cp = k(t, t4 + 1.2, t4 + 2); set($('#cap4'), cp, `translateY(${(1 - cp) * 30}px)`);
+  }
+
+  // --- 5: Funktionen ---
+  const a5 = S.s5[0];
+  $('#sc5').style.opacity = sceneAlpha(t, ...S.s5, .35, .4);
+  { const p = k(t, a5 + .1, a5 + .8); set($('#s5h'), p, `translateY(${(1 - p) * 30}px)`); }
+  $$('#sc5 .feat').forEach((f, i) => {
+    const p = k(t, a5 + .4 + i * .12, a5 + 1.1 + i * .12, E.back);
+    set(f, clamp(p * 1.3), `translateY(${(1 - p) * 60}px) scale(${.94 + .06 * p})`);
+  });
+
+  // --- 6: Designs ---
+  const a6 = S.s6[0];
+  $('#sc6').style.opacity = sceneAlpha(t, ...S.s6, .35, .4);
+  { const p = k(t, a6 + .1, a6 + .8); set($('#s6h'), p, `translateY(${(1 - p) * 30}px)`); }
+  { const p = k(t, a6 + 2.3, a6 + 2.9); set($('#s6s'), p, `translateY(${(1 - p) * 20}px)`); }
+  const shots = [['#sh1', 120, 330, -6], ['#sh2', 580, 300, 0], ['#sh3', 1040, 330, 6]];
+  shots.forEach(([id, x, y, r], i) => {
+    const p = k(t, a6 + .4 + i * .2, a6 + 1.3 + i * .2, E.outQuint);
+    const float = Math.sin(t * .9 + i) * 6;
+    set($(id), p, `translate(${x}px, ${y + (1 - p) * 140 + float}px) rotate(${r * p}deg) scale(${.9 + .1 * p})`);
+    $(id).style.zIndex = i === 1 ? 2 : 1;
+  });
+  {
+    const p = k(t, a6 + 1.6, a6 + 2.5, E.back);
+    set($('#ph1'), clamp(p * 1.5), `translate(${1480 + (1 - p) * 300}px, ${300 + Math.sin(t * 1.1) * 8}px) rotate(${4 - 4 * p}deg)`);
+    $('#ph1').style.zIndex = 3;
+  }
+
+  // --- 7: Abschluss ---
+  const a7 = S.s7[0];
+  $('#sc7').style.opacity = sceneAlpha(t, a7, DURATION + 1, .4, .1);
+  { const p = k(t, a7 + .1, a7 + .9, E.back); $('#logo7').style.transform = `scale(${clamp(p, 0, 2)}) rotate(${(1 - p) * -25}deg)`; $('#logo7').style.opacity = clamp(p * 2); }
+  { const p = k(t, a7 + .4, a7 + 1.1, E.outQuint); set($('#ob'), p, `translateY(${(1 - p) * 40}px)`); }
+  { const p = k(t, a7 + .8, a7 + 1.5); set($('#oc'), p, `translateY(${(1 - p) * 30}px)`); }
+  $$('#sc7 .pill').forEach((e, i) => { const p = k(t, a7 + 1.4 + i * .15, a7 + 2 + i * .15, E.back); set(e, clamp(p * 1.4), `scale(${.8 + .2 * p})`); });
+  { const p = k(t, a7 + 2.1, a7 + 2.8); set($('#url'), p, `translateY(${(1 - p) * 20}px)`); }
+}
+window.render = render;
+window.DURATION = DURATION;
+
+// Vorschau im Browser: skaliert auf Fenstergröße und läuft in Echtzeit
+if (!new URLSearchParams(location.search).has('render')) {
+  const fit = () => { const s = Math.min(innerWidth / 1920, innerHeight / 1080); $('#stage').style.transform = `scale(${s})`; };
+  addEventListener('resize', fit); fit();
+  const start = performance.now() - (parseFloat(new URLSearchParams(location.search).get('t')) || 0) * 1000;
+  const loop = now => { render(((now - start) / 1000) % (DURATION + 1)); requestAnimationFrame(loop); };
+  requestAnimationFrame(loop);
+} else {
+  render(0);
+}
+</script>
+</body>
+</html>
